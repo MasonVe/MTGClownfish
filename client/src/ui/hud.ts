@@ -767,6 +767,34 @@ export class Hud {
     this.root.append(ov);
   }
 
+  /**
+   * The loading screen with progress (the rebuilt cards' art being prepared): a line saying what's happening, a bar,
+   * and a way to start without waiting. Updates the screen in place when it's already up.
+   */
+  loadingProgress(text: string, line: string, frac: number, onSkip?: () => void): void {
+    let ov = this.root.querySelector<HTMLElement>('.overlay.loading');
+    if (!ov) {
+      this.loading(text);
+      ov = this.root.querySelector<HTMLElement>('.overlay.loading')!;
+    }
+    let prog = ov.querySelector<HTMLElement>('.load-progress');
+    if (!prog) {
+      prog = h('div', 'load-progress');
+      const bar = h('div', 'load-bar');
+      bar.append(h('div', 'load-fill'));
+      prog.append(h('p', 'load-line'), bar);
+      if (onSkip) {
+        const skip = h('button', 'menu-link load-skip', 'Start now');
+        skip.title = 'Start the game; the rest of the art is prepared while you play';
+        skip.onclick = () => { skip.disabled = true; onSkip(); };
+        prog.append(skip);
+      }
+      ov.append(prog);
+    }
+    prog.querySelector('.load-line')!.textContent = line;
+    prog.querySelector<HTMLElement>('.load-fill')!.style.width = `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%`;
+  }
+
   closeOverlay(): void {
     this.root.querySelectorAll('.overlay').forEach((e) => e.remove());
   }

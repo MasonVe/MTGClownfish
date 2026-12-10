@@ -1,3 +1,4 @@
+import { holdForWarmUp, startWarmUp, warmUpStatus } from './cards/warmup';
 import { fullControl, onStops, setFullControl, setStop, stopsNow } from './stops';
 import './style.css';
 import './theme.css';
@@ -343,6 +344,10 @@ function refreshBrowser(): void {
   });
 }
 
+/** the loading screen's words while a game is set up, and how to stop holding it for the art */
+let shuffling = 'Shuffling up…';
+let skipHold: (() => void) | null = null;
+
 async function handle(msg: ServerMsg): Promise<void> {
   switch (msg.type) {
     case 'talk':
@@ -351,8 +356,20 @@ async function handle(msg: ServerMsg): Promise<void> {
     case 'starting':
       stage.setAttract(false);
       hud.loading(`Shuffling up…\n${msg.decks.join('  vs  ')}`);
+      // the rebuilt cards' art: prepared from now, while Forge sets the table
+      startWarmUp(msg.art);
+      shuffling = `Shuffling up…\n${msg.decks.join('  vs  ')}`;
       break;
     case 'gameStarted':
+      // the loading screen holds while the art is prepared (everything after this waits in the queue behind it);
+      // kept from earlier games, it's a moment at most
+      const holdFrom = performance.now();
+      await holdForWarmUp(
+        (st) => hud.loadingProgress(shuffling, st.total ? `${st.stage} · ${st.done} of ${st.total}` : st.stage, st.total ? st.done / st.total : 0, () => skipHold?.()),
+        (fn) => (skipHold = fn),
+      );
+      skipHold = null;
+      if (import.meta.env.DEV) (window as unknown as { __lastHold: unknown }).__lastHold = { ms: Math.round(performance.now() - holdFrom), status: warmUpStatus() };
       stage.setAttract(false);
       inGame = true;
       restarting = false;

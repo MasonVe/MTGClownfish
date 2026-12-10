@@ -284,7 +284,19 @@ public final class BridgeMain {
         starting.addProperty("type", "starting");
         starting.addProperty("format", gameType.name());
         starting.add("decks", deckNames);
-        for (final Client p : people) p.send(starting);
+        for (final Client p : people) {
+            // the decks this player may know the contents of (their own, and the computer's), for preparing their
+            // cards' art while the table loads (rebuilt cards: depth and clean plates); never another person's
+            final JsonObject mine = starting.deepCopy();
+            final JsonArray art = new JsonArray();
+            for (int i = 0; i < seats.size(); i++) {
+                final SeatSetup seat = seats.get(i);
+                if (seat.human() != null && seat.human() != p) continue;
+                art.add(artList(played.get(i), seat.human() == p));
+            }
+            mine.add("art", art);
+            p.send(mine);
+        }
 
         inGame = List.copyOf(people);
         gameHost = host;
@@ -464,6 +476,43 @@ public final class BridgeMain {
             }
             v.send(mine);
         }
+    }
+
+    /**
+     * A deck's cards for preparing their art ahead: each distinct card's name, printing (Scryfall's set code and
+     * collector number), how many copies, mana value and whether it's a land; own: the player's own deck.
+     */
+    private static JsonObject artList(final Deck deck, final boolean own) {
+        final JsonObject o = new JsonObject();
+        o.addProperty("own", own);
+        final JsonArray cards = new JsonArray();
+        final java.util.Map<String, JsonObject> byName = new java.util.LinkedHashMap<>();
+        for (final forge.deck.DeckSection sec : new forge.deck.DeckSection[] { forge.deck.DeckSection.Commander, forge.deck.DeckSection.Main }) {
+            final forge.deck.CardPool pool = deck.get(sec);
+            if (pool == null) continue;
+            for (final java.util.Map.Entry<forge.item.PaperCard, Integer> e : pool) {
+                final forge.item.PaperCard pc = e.getKey();
+                final JsonObject c = byName.get(pc.getName());
+                if (c != null) {
+                    c.addProperty("n", c.get("n").getAsInt() + e.getValue());
+                    continue;
+                }
+                final JsonObject j = new JsonObject();
+                j.addProperty("name", pc.getName());
+                final forge.card.CardEdition ed = forge.StaticData.instance().getEditions().get(pc.getEdition());
+                j.addProperty("set", ed != null ? ed.getScryfallCode() : pc.getEdition().toLowerCase());
+                final String cn = pc.getCollectorNumber();
+                if (cn != null && !cn.isBlank() && !cn.equals(forge.item.IPaperCard.NO_COLLECTOR_NUMBER)) j.addProperty("cn", cn);
+                j.addProperty("n", e.getValue());
+                j.addProperty("mv", pc.getRules().getManaCost().getCMC());
+                j.addProperty("land", pc.getRules().getType().isLand());
+                if (sec == forge.deck.DeckSection.Commander) j.addProperty("commander", true);
+                byName.put(pc.getName(), j);
+            }
+        }
+        for (final JsonObject j : byName.values()) cards.add(j);
+        o.add("cards", cards);
+        return o;
     }
 
     /** The same seats and decks again, in a fresh game; an online table stays in its game rather than its lobby. */

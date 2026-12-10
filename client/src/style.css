@@ -3755,3 +3755,31 @@ body.in-game .talk.show {
   --btn-h: 34px;
   flex: none;
 }
+
+/* ---- the loading screen's progress (the rebuilt cards' art being prepared) ---- */
+.overlay.loading .load-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.overlay.loading .load-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.overlay.loading .load-bar {
+  width: 260px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(214, 178, 94, 0.18);
+  overflow: hidden;
+}
+.overlay.loading .load-fill {
+  height: 100%;
+  width: 0;
+  background: var(--gold);
+  transition: width 0.15s linear;
+}

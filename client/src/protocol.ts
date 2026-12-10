@@ -382,7 +382,9 @@ export interface PreconInfo {
 export type ServerMsg =
   | UpdateMsg
   | RequestMsg
-  | { type: 'starting'; format: string; decks: string[] }
+  /** a game is being set up; art: the decks this player may know the contents of (theirs and the computer's), for
+   *  preparing their cards' art while the table loads (rebuilt cards) */
+  | { type: 'starting'; format: string; decks: string[]; art?: import('./cards/warmup').ArtDeck[] }
   | { type: 'gameStarted'; you: number[] }
   | { type: 'notice'; kind: string; text: string | null }
   | { type: 'pong' }
