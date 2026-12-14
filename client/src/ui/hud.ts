@@ -1,5 +1,5 @@
 import { autoYieldKey, type AutoDecisions, type CardState, type ChoiceOption, type GameState, type PlayerState, type Prompt, type RequestMsg, type ResolvingSource, type Selection } from '../protocol';
-import { DEFAULT_SETTINGS, onSettings, setSetting, type Settings } from '../settings';
+import { DEFAULT_SETTINGS, onSettings, setSetting, type CardFinish, type CardStyle, type Settings } from '../settings';
 import { cardArtUrl, cardImageUrl, cardZoomUrl } from '../scene/textures';
 import { STEPS, fullControl, onStops, resetStops, setFullControl, setStop, stopsNow } from '../stops';
 import { sfx } from '../audio';
@@ -540,6 +540,11 @@ export class Hud {
     const settingsChip = h('button', 'chip menu-settings', 'Settings');
     settingsChip.title = 'Frame rate, effects and graphics detail';
     settingsChip.onclick = () => this.openSettings();
+    const blingChip = h('button', 'chip menu-settings menu-bling', 'Card Bling');
+    blingChip.title = 'Printed cards, or 3D cards with a finish and a matching sleeve';
+    blingChip.onclick = () => this.openCardBling();
+    const chips = h('div', 'menu-chips');
+    chips.append(blingChip, settingsChip);
     const links = h('div', 'menu-links');
     const tutorial = h('button', 'menu-link', 'Tutorial');
     tutorial.onclick = () => startTour(this.root);
@@ -549,8 +554,89 @@ export class Hud {
     links.setAttribute('aria-label', 'More');
     // the fan-made notice, under the links
     const notice = h('p', 'menu-disclaimer', 'This product is not at all affiliated with Wizards of the Coast and was created in the spirit of WoTC fan content policy.');
-    ov.append(settingsChip, links, notice);
+    ov.append(chips, links, notice);
     this.root.append(ov);
+  }
+
+  /**
+   * Card Bling: the cards as Scryfall's printed images, or rebuilt in 3D from their data (frame, art with real depth
+   * popping out of it, words), with a finish; each finish has its own sleeve on the cards' backs.
+   */
+  openCardBling(): void {
+    if (document.querySelector('.modal.bling')) return;
+    const modal = h('div', 'modal settings bling');
+    const panel = h('div', 'modal-panel');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'Card Bling');
+    panel.append(h('div', 'modal-title', 'Card Bling'), h('div', 'modal-sub', 'How the cards look at the table. Changes apply right away, in a game too.'));
+    const rows = h('div', 'settings-rows');
+    const styleRow = h('div', 'settings-row');
+    const styleText = h('div', 'settings-text');
+    styleText.append(
+      h('div', 'settings-label', 'Cards'),
+      h('div', 'settings-hint', 'Printed shows each card’s Scryfall image. 3D rebuilds the card from its data: a frame that catches the light, and art with real depth, its subject stepping out of the frame.'),
+    );
+    const seg = h('div', 'seg');
+    const styles: [CardStyle, string][] = [['print', 'Printed'], ['3d', '3D']];
+    const styleButtons = styles.map(([v, name]) => {
+      const b = h('button', '', name);
+      b.onclick = () => setSetting('cardStyle', v);
+      seg.append(b);
+      return [v, b] as const;
+    });
+    styleRow.append(styleText, seg);
+    rows.append(styleRow);
+    rows.append(h('div', 'settings-group', 'Finish'));
+    const finishes: [CardFinish, string, string][] = [
+      ['rainbow', 'Rainbow foil', 'Lit from beneath, through the inks'],
+      ['gold', 'Polished gold', 'The frame’s relief as gold'],
+      ['ghost', 'Ghost', 'Drained to a cold blue, smoke in the shadows'],
+      ['aurora', 'Aurora', 'A night sky behind the subject'],
+      ['diamond', 'Diamond', 'Fine facets flashing in the card’s colours'],
+      ['molten', 'Molten gold', 'Cast in gold, warm flakes glinting'],
+    ];
+    const grid = h('div', 'bling-grid');
+    const tiles = finishes.map(([v, name, hint]) => {
+      const b = h('button', `bling-tile bling-${v}`);
+      b.append(h('span', 'bling-swatch'), h('span', 'bling-name', name), h('span', 'bling-hint', hint));
+      b.onclick = () => setSetting('cardFinish', v);
+      grid.append(b);
+      return [v, b] as const;
+    });
+    rows.append(grid, h('div', 'settings-hint bling-note', 'Each finish has its own sleeve on the cards’ backs. 3D cards work out their art’s depth while a game loads: the first time a deck is played that can take up to half a minute, after that a moment.'));
+    panel.append(rows);
+    const sync = (st: Readonly<Settings>) => {
+      styleButtons.forEach(([v, b]) => b.classList.toggle('on', st.cardStyle === v));
+      tiles.forEach(([v, b]) => {
+        b.classList.toggle('on', st.cardFinish === v);
+        b.disabled = st.cardStyle !== '3d';
+      });
+    };
+    const unsubscribe = onSettings(sync);
+    const buttons = h('div', 'modal-buttons');
+    const done = h('button', 'main-btn wide', 'Done');
+    const close = () => {
+      unsubscribe();
+      window.removeEventListener('keydown', onKey, true);
+      modal.classList.add('out');
+      setTimeout(() => modal.remove(), 160);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close();
+      }
+    };
+    done.onclick = close;
+    modal.onclick = (e) => {
+      if (e.target === modal) close();
+    };
+    window.addEventListener('keydown', onKey, true);
+    buttons.append(done);
+    panel.append(buttons);
+    modal.append(panel);
+    this.root.append(modal);
+    done.focus();
   }
 
   /** Who made the pieces this runs on: the rules engine, the card images and the music. */

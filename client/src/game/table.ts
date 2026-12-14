@@ -19,6 +19,7 @@ import { settings } from '../settings';
 import { sfx } from '../audio';
 import type { Stage } from '../scene/stage';
 import { cardBackTexture } from '../scene/textures';
+import { SLEEVE_FOR_FINISH, sleeveMaterial } from '../rebuilt/sleeve.js';
 
 /**
  * Seconds for each zone transition, from Arena's SplineMovementData speeds (duration ≈ 1/speed),
@@ -2011,11 +2012,21 @@ export class Table {
         const side = new THREE.MeshStandardMaterial({ color: '#d9d2c0', roughness: 0.9 });
         const top = new THREE.MeshStandardMaterial({ map: cardBackTexture(), roughness: 0.55 });
         mesh = new THREE.Mesh(new THREE.BoxGeometry(CARD_W, 1, CARD_H), [side, side, top, side, side, side]);
+        // Card Bling's sleeve on the top card, when the cards are 3D
+        const sleeve = sleeveMaterial({ uDissolve: { value: 0 }, uEdge: { value: new THREE.Color() }, uPhase: { value: 0 } }, 0);
+        sleeve.uniforms.uLit.value = 0.92;
+        mesh.userData.tops = { printed: top, sleeve };
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         this.stage.scene.add(mesh);
         this.libraries.set(p.id, mesh);
       }
+      const tops = mesh.userData.tops;
+      const mats = mesh.material as THREE.Material[];
+      if (settings.cardStyle === '3d') {
+        tops.sleeve.uniforms.uKind.value = SLEEVE_FOR_FINISH[settings.cardFinish];
+        mats[2] = tops.sleeve;
+      } else mats[2] = tops.printed;
       const local = p.id === this.localId;
       const scale = local ? 0.7 : 0.55;
       const height = libraryHeight(p.zones.LibraryCount);

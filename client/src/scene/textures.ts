@@ -18,6 +18,8 @@ interface Resolved {
   normal: string;
   large: string;
   art: string;
+  /** Scryfall's whole card object (its words and colours, for the rebuilt cards) */
+  raw: any;
 }
 
 const resolved = new Map<string, Resolved | null>();
@@ -43,7 +45,7 @@ function pickImages(card: any, faceName: string | undefined): Resolved | null {
   const faces: any[] = card.card_faces ?? [];
   const face = faces.find((f) => f.name === faceName && f.image_uris) ?? faces.find((f) => plainName(f.name) === plainName(faceName) && f.image_uris) ?? null;
   const uris = face?.image_uris ?? card.image_uris ?? faces[0]?.image_uris;
-  return uris ? { normal: uris.normal, large: uris.large ?? uris.normal, art: uris.art_crop ?? uris.normal } : null;
+  return uris ? { normal: uris.normal, large: uris.large ?? uris.normal, art: uris.art_crop ?? uris.normal, raw: card } : null;
 }
 
 async function flush(): Promise<void> {
@@ -209,6 +211,12 @@ export async function cardImageUrl(card: CardState): Promise<string | null> {
 export async function cardArtUrl(card: CardState): Promise<string | null> {
   const r = await resolveCard(card);
   return r?.art ?? null;
+}
+
+/** Scryfall's card object for this card (the same lookup the images come from), for the rebuilt cards */
+export async function cardJson(card: CardState): Promise<any | null> {
+  const r = await resolveCard(card);
+  return r?.raw ?? null;
 }
 
 export async function cardZoomUrl(card: CardState): Promise<string | null> {

@@ -357,7 +357,8 @@ async function handle(msg: ServerMsg): Promise<void> {
       stage.setAttract(false);
       hud.loading(`Shuffling up…\n${msg.decks.join('  vs  ')}`);
       // the rebuilt cards' art: prepared from now, while Forge sets the table
-      startWarmUp(msg.art);
+      // the art's depth and clean plates, for Card Bling's 3D cards (printed cards need none of it)
+      startWarmUp(settings.cardStyle === '3d' ? msg.art : undefined);
       shuffling = `Shuffling up…\n${msg.decks.join('  vs  ')}`;
       break;
     case 'gameStarted':

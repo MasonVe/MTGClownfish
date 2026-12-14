@@ -13,7 +13,7 @@
 
 import type { CardState } from '../protocol';
 import { cardArtUrl } from '../scene/textures';
-import { depthOf, hasPlate, preparePlate, watchModelDownload } from './prepare';
+import { depthOf, ensurePlate, hasPlate, watchModelDownload } from './prepare';
 
 export interface ArtCard { name: string; set?: string; cn?: string; n: number; mv: number; land: boolean; commander?: boolean }
 export interface ArtDeck { own: boolean; cards: ArtCard[] }
@@ -79,7 +79,7 @@ export function startWarmUp(decks: ArtDeck[] | undefined): void {
       if (job.stopped) return;
       if (it.url) {
         const depth = await depthOf(it.url).catch(() => null);
-        if (depth) await preparePlate(it.url, depth).catch(() => null);
+        if (depth) await ensurePlate(it.url, depth).catch(() => null);
       }
       status.done++;
     }

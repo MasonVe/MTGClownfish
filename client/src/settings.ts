@@ -13,6 +13,10 @@ export type Resolution = 'high' | 'standard';
 export type StackHold = '0' | '1' | '2' | '3';
 
 export type OnOff = 'on' | 'off';
+/** Card Bling: Scryfall's printed images, or the cards rebuilt in 3D from their data (rebuilt/) */
+export type CardStyle = 'print' | '3d';
+/** the rebuilt cards' finish (and the sleeve that goes with it) */
+export type CardFinish = 'none' | 'rainbow' | 'gold' | 'ghost' | 'aurora' | 'diamond' | 'molten';
 /** the battlefield's surroundings (scene/environments.ts) */
 export type Environment = 'ritual' | 'selesnya' | 'shoals' | 'orzhov' | 'boros';
 /** the interface's size relative to Auto (which fits it to the window), in percent (uiScale.ts) */
@@ -44,11 +48,13 @@ export interface Settings {
   /** how long a newly remembered answer lasts */
   autoDecisionScope: AutoDecisionScope;
   uiSize: UiSize;
+  cardStyle: CardStyle;
+  cardFinish: CardFinish;
 }
 
 export type AutoDecisionScope = 'game' | 'session' | 'always';
 
-export const DEFAULT_SETTINGS: Settings = { environment: 'ritual', frameRate: 'auto', particles: 'full', floorDetail: 'high', resolution: 'high', stackHold: '0', autoPassOwn: 'off', autoTriggers: 'off', autoReplacements: 'off', autoDamage: 'off', warnings: 'on', confirmCosts: 'off', attackCount: 'on', autoDecisions: 'on', autoDecisionScope: 'session', uiSize: '100' };
+export const DEFAULT_SETTINGS: Settings = { environment: 'ritual', frameRate: 'auto', particles: 'full', floorDetail: 'high', resolution: 'high', stackHold: '0', autoPassOwn: 'off', autoTriggers: 'off', autoReplacements: 'off', autoDamage: 'off', warnings: 'on', confirmCosts: 'off', attackCount: 'on', autoDecisions: 'on', autoDecisionScope: 'session', uiSize: '100', cardStyle: 'print', cardFinish: 'rainbow' };
 
 const STORE_KEY = 'mtgclownfish.settings';
 const CHOICES: { [K in keyof Settings]: readonly Settings[K][] } = {
@@ -68,6 +74,8 @@ const CHOICES: { [K in keyof Settings]: readonly Settings[K][] } = {
   autoDecisionScope: ['game', 'session', 'always'],
   attackCount: ['off', 'on'],
   uiSize: UI_SIZES,
+  cardStyle: ['print', '3d'],
+  cardFinish: ['none', 'rainbow', 'gold', 'ghost', 'aurora', 'diamond', 'molten'],
 };
 
 function load(): Settings {

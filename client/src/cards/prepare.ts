@@ -176,6 +176,23 @@ export async function hasPlate(url: string, depth: Depth): Promise<boolean> {
   return has(plateKey(url, depth, subjectThreshold(depth)));
 }
 
+/** The art's kept clean plate, if it's been made: its colours (webp) and its depth (png), as the cache holds them. */
+export async function plateOf(url: string, depth: Depth): Promise<{ color: Blob; depth: Blob } | null> {
+  const hit = await get(plateKey(url, depth, subjectThreshold(depth)));
+  return hit?.color && hit?.depth ? { color: hit.color, depth: hit.depth } : null;
+}
+
+const making = new Map<string, Promise<'kept' | 'made'>>();
+/** preparePlate, once at a time per art (the warm-up and a card on the table may both ask) */
+export function ensurePlate(url: string, depth: Depth): Promise<'kept' | 'made'> {
+  if (!making.has(url)) {
+    const job = preparePlate(url, depth);
+    job.catch(() => making.delete(url));
+    making.set(url, job);
+  }
+  return making.get(url)!;
+}
+
 /** Makes and keeps the art's clean plate (patch fill behind its subject), unless it's kept already. */
 export async function preparePlate(url: string, depth: Depth): Promise<'kept' | 'made'> {
   const thr = subjectThreshold(depth);

@@ -3783,3 +3783,97 @@ body.in-game .talk.show {
   background: var(--gold);
   transition: width 0.15s linear;
 }
+
+/* ---- Card Bling (hud.ts openCardBling): the start screen's chips side by side, and the finishes as small cards ---- */
+.overlay .menu-chips {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+}
+
+.overlay .menu-chips .menu-settings {
+  position: static;
+}
+
+.bling-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.bling-tile {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  grid-template-rows: auto 1fr;
+  column-gap: 12px;
+  align-items: start;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--text);
+  background: rgba(20, 22, 30, 0.6);
+  border: 1px solid rgba(217, 180, 95, 0.22);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+}
+
+.bling-tile:hover:not(:disabled):not(.on) {
+  border-color: rgba(217, 180, 95, 0.5);
+}
+
+.bling-tile.on {
+  border-color: #d9b45f;
+  background: rgba(217, 180, 95, 0.12);
+  box-shadow: 0 0 0 1px rgba(217, 180, 95, 0.35) inset;
+}
+
+.bling-tile:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.bling-swatch {
+  grid-row: 1 / span 2;
+  width: 46px;
+  height: 64px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12) inset, 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.bling-name {
+  font-family: var(--display, Alegreya, Georgia, serif);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.bling-hint {
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--muted, #a9a39a);
+}
+
+.bling-note {
+  margin-top: 4px;
+}
+
+.bling-rainbow .bling-swatch { background: linear-gradient(135deg, #2a2236 8%, #ff7a7a 26%, #ffd86b 40%, #6bffa0 54%, #6bc8ff 68%, #b07aff 82%, #2a2236 96%); }
+.bling-gold .bling-swatch { background: linear-gradient(135deg, #6e4a14, #f5d27a 40%, #9c6c1c 56%, #fff0c0 72%, #8a5e1a); }
+.bling-ghost .bling-swatch { background: radial-gradient(circle at 50% 55%, #b5cde0, #3d5266 45%, #121a24 80%); }
+.bling-aurora .bling-swatch { background: linear-gradient(180deg, #05060c, #0b1a2a 22%, #2ee6b8 34%, #10182c 46%, #4a7bff 58%, #10142a 68%, #8a5cf0 80%, #05060c); }
+.bling-diamond .bling-swatch { background: linear-gradient(135deg, #2a1640, #b86bff 28%, #ff7ac8 46%, #7fd8ff 62%, #c890ff 78%, #2a1640); }
+.bling-molten .bling-swatch { background: radial-gradient(circle at 85% 95%, #ffe09a, #ff7a1a 22%, #5a1e06 48%, #140a05 75%); }
+
+@media (max-width: 640px) {
+  .bling-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* the rebuilt cards' title face (rebuilt/text.js), when it's on this machine (client/public/fonts, not in git) */
+@font-face {
+  font-family: 'Beleren';
+  src: url('/fonts/Beleren2016-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: block;
+}

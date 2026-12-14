@@ -3,6 +3,13 @@ import { OVERLAY_LAYER } from './stage';
 import type { CardState } from '../protocol';
 import { CANVAS_FONT, cardBackTexture, cardFaceTexture, roundRect } from './textures';
 import { CardStatus, type StatusContext } from './cardStatus';
+import { onSettings, settings } from '../settings';
+import { faceAssets, faceMaterial, releaseFace, showFace } from '../rebuilt/face';
+import { SLEEVE_FOR_FINISH, sleeveMaterial } from '../rebuilt/sleeve.js';
+import { CLOCK } from '../rebuilt/common.js';
+
+/** a rebuilt card on the table, unlit (its frame lights itself): about as bright as a printed one in the table's light */
+const TABLE_LIT = 0.92;
 
 /** Card size at scale 1 in table units (Arena's creature row of 47 fits ~13 cards at 1.2×). */
 export const CARD_W = 2.5;
@@ -421,6 +428,12 @@ export class CardObject {
   private glowStrength = 0;
   private time = Math.random() * 10;
   private hurtT = 0;
+  /** Card Bling's 3D card: the rebuilt face (rebuilt/face.ts), and the sleeve on the back and on a face-down front */
+  private rebuilt: THREE.ShaderMaterial | null = null;
+  private sleeveFront: THREE.ShaderMaterial | null = null;
+  private sleeveBack: THREE.ShaderMaterial | null = null;
+  private styleKey = `${settings.cardStyle}|${settings.cardFinish}`;
+  private readonly unsubSettings: () => void;
 
   constructor(state: CardState) {
     this.id = state.id;
@@ -491,6 +504,43 @@ export class CardObject {
     this.root.rotation.order = 'YXZ';
     this.root.userData.cardId = state.id;
     this.update(state);
+    // Card Bling changed: the faces and sleeves again
+    this.unsubSettings = onSettings((st) => {
+      const k = `${st.cardStyle}|${st.cardFinish}`;
+      if (k === this.styleKey) return;
+      this.styleKey = k;
+      this.faceKey = '';
+      this.update(this.state);
+    });
+  }
+
+  /** the 3D materials this card has made (each follows the card's space, phase and tint) */
+  private blingMats(): THREE.ShaderMaterial[] {
+    return [this.rebuilt, this.sleeveFront, this.sleeveBack].filter((m): m is THREE.ShaderMaterial => !!m);
+  }
+
+  /** a 3D material set for where the card is: lit and tone mapped on the table, true colours in the hand */
+  private dress(m: THREE.ShaderMaterial): THREE.ShaderMaterial {
+    m.uniforms.uLit.value = this.onTable ? TABLE_LIT : 1;
+    const see = this.phase > 0;
+    if (m.toneMapped !== this.onTable || m.transparent !== see) {
+      m.toneMapped = this.onTable;
+      m.transparent = see;
+      m.needsUpdate = true;
+    }
+    return m;
+  }
+
+  /** the sleeve for Card Bling's finish, on the back or on a face-down front */
+  private sleeve(which: 'front' | 'back'): THREE.ShaderMaterial {
+    const kind = SLEEVE_FOR_FINISH[settings.cardFinish];
+    let m = which === 'front' ? this.sleeveFront : this.sleeveBack;
+    if (!m) {
+      m = sleeveMaterial(this.dissolve, kind) as THREE.ShaderMaterial;
+      if (which === 'front') this.sleeveFront = m; else this.sleeveBack = m;
+    }
+    m.uniforms.uKind.value = kind;
+    return this.dress(m);
   }
 
   update(state: CardState): void {
@@ -499,25 +549,42 @@ export class CardObject {
     // your band of cards to cast, so you see what it is
     const shown = state.visible && (!state.faceDown || (state.peek && state.zone === 'Exile'));
     const key = shown ? `${state.name}|${state.set}|${state.cn}|${state.state}` : 'back';
+    const bling = settings.cardStyle === '3d';
+    this.back.material = bling ? this.sleeve('back') : this.backMat;
     if (key !== this.faceKey) {
       this.faceKey = key;
       if (key === 'back') {
         this.frontMat.map = cardBackTexture();
         this.frontMat.emissiveMap = cardBackTexture();
         this.frontMat.needsUpdate = true;
+        this.front.material = bling ? this.sleeve('front') : this.frontMat;
       } else {
         const want = key;
+        // the printed face (shown until a rebuilt one is ready, and kept for the ward crystal to refract)
         cardFaceTexture(state).then((tex) => {
           if (this.faceKey !== want) return;
           this.frontMat.map = tex;
           this.frontMat.emissiveMap = tex;
           this.frontMat.needsUpdate = true;
         });
+        this.front.material = this.frontMat;
+        if (bling) {
+          const finish = settings.cardFinish;
+          faceAssets(state).then((a) => {
+            if (!a || this.disposed || this.faceKey !== want || settings.cardStyle !== '3d') return;
+            this.rebuilt ??= faceMaterial(this.dissolve);
+            showFace(this.rebuilt, a, finish);
+            this.front.material = this.dress(this.rebuilt);
+          });
+        } else if (this.rebuilt) {
+          releaseFace(this.rebuilt);
+        }
       }
     }
     this.drawBadge();
     this.tokenTag.visible = !!state.token && state.zone === 'Battlefield' && state.visible;
-    this.showFoil(key !== 'back' ? state.foil : undefined);
+    // (a 3D card's finish is Card Bling's, not the printing's foil)
+    this.showFoil(key !== 'back' && !bling ? state.foil : undefined);
     this.status.sync(state, this.onTable, this.statusContext);
     this.showNextCast();
   }
@@ -763,6 +830,7 @@ export class CardObject {
     for (const m of [this.front, this.back, this.edge]) m.castShadow = onTable;
     // screen-space cards draw in the overlay pass, after bloom/tone mapping, so their art keeps its true colour
     for (const m of [this.front, this.back, this.edge, this.badge, this.tokenTag, ...(this.mustTag ? [this.mustTag] : []), ...(this.castTag ? [this.castTag] : []), ...(this.foil ? [this.foil] : []), this.speedMark, ...this.speedDims]) m.layers.set(onTable ? 0 : OVERLAY_LAYER);
+    for (const m of this.blingMats()) this.dress(m);
     for (const mat of [this.frontMat, this.backMat]) {
       mat.color.setScalar(onTable ? 0.62 : 0);
       mat.emissiveIntensity = onTable ? 0.42 : 1;
@@ -826,6 +894,7 @@ export class CardObject {
           mat.needsUpdate = true;
         }
       }
+      for (const m of this.blingMats()) this.dress(m);
       this.edge.visible = this.phase < 0.5;
     }
     if (this.foil?.visible) {
@@ -850,6 +919,11 @@ export class CardObject {
       const d = this.shade;
       this.frontMat.emissive.setRGB(d * (1 + k * 1.6), d * (1 - k * 0.6), d * (1 - k * 0.65));
       this.frontMat.color.setScalar(d);
+    }
+    // the 3D card's tint follows the printed face's (dimmed, or flushed red when hurt); one clock for them all
+    if (this.rebuilt || this.sleeveFront || this.sleeveBack) {
+      CLOCK.value = performance.now() / 1000;
+      for (const m of this.blingMats()) m.uniforms.uTint.value.copy(this.frontMat.emissive);
     }
     const target = this.highlight === 'none' && !this.hovered ? 0 : 1;
     this.glowStrength += (target - this.glowStrength) * Math.min(1, dt * 10);
@@ -895,6 +969,9 @@ export class CardObject {
     this.root.removeFromParent();
     this.frontMat.dispose();
     this.backMat.dispose();
+    this.unsubSettings();
+    if (this.rebuilt) releaseFace(this.rebuilt);
+    for (const m of this.blingMats()) m.dispose();
     this.glowMat.dispose();
     this.badgeTex.dispose();
     this.status.dispose();
