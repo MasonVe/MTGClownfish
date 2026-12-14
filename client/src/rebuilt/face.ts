@@ -11,13 +11,16 @@
  *   finish  Card Bling's choice (foil.js), on the frame and the art, kept off the subject where the finish wants it
  *   words   text.js's canvases, baked into one texture per face, over everything
  *
- * The pop-out's settings are the lab's defaults: parallax 0.6, pop 1, the subject found automatically, patch fill.
+ * Three frames (Card Bling): bordered (all of the above), borderless (the art under the whole card, the bars and text
+ * box frosted glass over it) and full art (no frame at all: the words pale on the picture, which darkens under them).
+ * The pop-out (bordered only: elsewhere there's no frame to break) uses the lab's defaults: parallax 0.6, pop 1, the
+ * subject found automatically, patch fill.
  * Faces the builder can't make yet (split and flip cards, battles, tokens and the rest) stay printed.
  */
 
 import * as THREE from 'three';
 import type { CardState } from '../protocol';
-import type { CardFinish } from '../settings';
+import type { CardFinish, CardFinishOn, CardFrame } from '../settings';
 import { cardJson } from '../scene/textures';
 import { depthOf, ensurePlate, loadImage, plateOf, subjectThreshold, type Depth } from '../cards/prepare';
 import { cardFromJson, setIcon, symbolImages } from './scryfall.js';
@@ -47,10 +50,14 @@ const POP = 1;
 /** the layouts the builder draws (one panel a face); everything else stays printed */
 const LAYOUTS = new Set(['normal', 'transform', 'modal_dfc', 'adventure', 'saga', 'mutate', 'meld', 'prototype', 'leveler', 'class', 'case', 'host', 'augment']);
 
+/** how a face is shown: Card Bling's finish, where it goes and the frame */
+export interface Look { finish: CardFinish; on: CardFinishOn; frame: CardFrame }
+
 export interface FaceAssets {
   panel: any;
   kind: any;
-  text: THREE.Texture;
+  /** the words, baked for a frame (full art's are pale with a shadow; made the first time they're wanted) */
+  text: (fullArt: boolean) => THREE.Texture;
   art: THREE.Texture | null;
   aspect: number;
   depth: THREE.Texture | null;
@@ -73,7 +80,9 @@ export function faceAssets(state: CardState): Promise<FaceAssets | null> {
 const plain = (s: string | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 /** the name and rules ink on a panel: dark on the modern plates; on the old frame's body, white on dark colours */
-function inksFor(panel: any, kind: any) {
+function inksFor(panel: any, kind: any, fullArt: boolean) {
+  // full art: the words straight on the picture, pale with a dark shadow
+  if (fullArt) return { name: '#f7f2e8', rules: '#f2ede2', shadow: true, rulesShadow: true, pt: '#f7f2e8' };
   if (panel.style !== 'old') return { name: '#121010', rules: '#121010' };
   const light = ['W', 'A', 'L', 'C', 'M'].includes(kind.a);
   return light ? { name: '#121010', rules: '#121010' } : { name: '#f4efe4', rules: '#121010', shadow: true };
@@ -97,11 +106,18 @@ async function makeFace(state: CardState): Promise<FaceAssets | null> {
   // the words (and symbols over them), baked once
   const texts = card.faces.flatMap((f: any) => [f.mana, f.oracle]);
   const [syms, icon] = await Promise.all([symbolImages(...texts), setIcon(card.set), fontsReady()]);
-  const layer = drawFace(card, panels, { w: 63, h: 88 }, syms, icon, { inks: [inksFor(panel, fk)] });
-  layer.words.getContext('2d')!.drawImage(layer.symbols, 0, 0);
-  const text = new THREE.CanvasTexture(layer.words);
-  text.colorSpace = THREE.SRGBColorSpace;
-  text.anisotropy = 8;
+  const baked = new Map<boolean, THREE.Texture>();
+  const text = (fullArt: boolean) => {
+    if (!baked.has(fullArt)) {
+      const layer = drawFace(card, panels, { w: 63, h: 88 }, syms, icon, { inks: [inksFor(panel, fk, fullArt)] });
+      layer.words.getContext('2d')!.drawImage(layer.symbols, 0, 0);
+      const t = new THREE.CanvasTexture(layer.words);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      baked.set(fullArt, t);
+    }
+    return baked.get(fullArt)!;
+  };
 
   const assets: FaceAssets = { panel, kind: fk, text, art: null, aspect: 1.37, depth: null, threshold: 0.3, plate: null, users: new Set() };
   const url: string | null = face.art;
@@ -169,29 +185,30 @@ function applyMaps(m: THREE.ShaderMaterial, a: FaceAssets): void {
   u.uThreshold.value = a.threshold;
   u.uClean.value = a.plate?.map ?? null;
   u.uCleanDepth.value = a.plate?.depth ?? null;
-  u.uHasPlate.value = a.plate ? 1 : 0;
+  // the clean plate is for the pop-out, which only a bordered card has
+  u.uHasPlate.value = a.plate && u.uPop.value > 0 ? 1 : 0;
 }
 
-/** Shows a face's assets on a face material, with a finish. */
-export function showFace(m: THREE.ShaderMaterial, a: FaceAssets, finish: CardFinish): void {
+/** Shows a face's assets on a face material, the Card Bling way. */
+export function showFace(m: THREE.ShaderMaterial, a: FaceAssets, look: Look): void {
   const prev = m.userData.assets as FaceAssets | undefined;
   if (prev && prev !== a) prev.users.delete(m);
   m.userData.assets = a;
   a.users.add(m);
   const u = m.uniforms;
   setPanel(u, a.panel, a.kind);
-  u.uText.value = a.text;
+  const bordered = look.frame === 'bordered';
+  u.uBorderless.value = bordered ? 0 : look.frame === 'fullart' ? 2 : 1;
+  u.uText.value = a.text(look.frame === 'fullart');
+  u.uScrim.value = look.frame === 'fullart' ? 0.7 : 0;
+  u.uPop.value = bordered ? POP : 0;
   const w = a.panel.windows[0];
   if (w) u.uArtWin.value.set(w.x, w.y, w.w, w.h);
   applyMaps(m, a);
-  setFinish(m, finish);
-}
-
-export function setFinish(m: THREE.ShaderMaterial, finish: CardFinish): void {
-  const f = FINISHES[finish];
-  const u = m.uniforms;
+  const f = FINISHES[look.finish];
   u.uFoil.value = f.foil;
-  u.uMask.value = f.mask;
+  // on a bordered card, the whole card or its frame alone (polished gold is always the frame's)
+  u.uMask.value = bordered && look.on === 'frame' ? 1 : f.mask;
   u.uFoilStrength.value = f.strength;
   u.uBehind.value = f.behind;
 }
@@ -213,6 +230,7 @@ export function faceMaterial(shared: any): THREE.ShaderMaterial {
       uHasArt: { value: 0 }, uHasDepth: { value: 0 }, uHasPlate: { value: 0 },
       uImgAspect: { value: 1.37 }, uArtWin: { value: new THREE.Vector4(5, 10.1, 53, 38.9) },
       uArtDepthMM: { value: ART_DEPTH_MM }, uGrow: { value: GROW }, uPom: { value: POM }, uPop: { value: POP }, uThreshold: { value: 0.3 },
+      uScrim: { value: 0 },
     },
     vertexShader: CARD_VERT,
     fragmentShader: FRAG,
@@ -222,7 +240,7 @@ export function faceMaterial(shared: any): THREE.ShaderMaterial {
 const FRAG = /* glsl */ `
   uniform float uTime;
   uniform sampler2D uText, uArt, uDepth, uClean, uCleanDepth;
-  uniform float uHasArt, uHasDepth, uHasPlate, uImgAspect, uArtDepthMM, uGrow, uPom, uPop, uThreshold;
+  uniform float uHasArt, uHasDepth, uHasPlate, uImgAspect, uArtDepthMM, uGrow, uPom, uPop, uThreshold, uScrim;
   uniform vec4 uArtWin;
   varying vec2 vUv; varying vec3 vView, vLight;
   ${GLSL_NOISE}
@@ -240,18 +258,22 @@ const FRAG = /* glsl */ `
   }
   // a point on the card (mm) to the art's coordinates (y up) as its plane shows it face on, magnified about the
   // window's centre, the art covering the window
-  vec2 artCoord(vec2 mm, float mag) {
-    vec2 w = (mm - (uArtWin.xy + uArtWin.zw * 0.5)) / uArtWin.zw / uGrow / mag;
-    float aspect = uArtWin.z / uArtWin.w;
+  vec2 artCoordIn(vec2 mm, vec4 win, float grow, float mag) {
+    vec2 w = (mm - (win.xy + win.zw * 0.5)) / win.zw / grow / mag;
+    float aspect = win.z / win.w;
     if (aspect > uImgAspect) w.y *= uImgAspect / aspect; else w.x *= aspect / uImgAspect;
     return vec2(w.x + 0.5, 0.5 - w.y);
   }
+  vec2 artCoord(vec2 mm, float mag) { return artCoordIn(mm, uArtWin, uGrow, mag); }
 
-  // the art seen through its window: its plane set back behind the frame, and its depth by parallax occlusion
+  // the art seen through its window: its plane set back behind the frame, and its depth by parallax occlusion; on a
+  // borderless card it lies under the whole card, just behind the glass
   vec3 artInWindow(vec2 mm, vec3 V, out float subj) {
-    vec2 c = artCoord(mm + vec2(-V.x, V.y) / max(V.z, 0.3) * uArtDepthMM, 1.0);
+    bool under = uBorderless > 0.5;
+    vec4 win = under ? vec4(0.0, 0.0, uSize) : uArtWin;
+    vec2 c = artCoordIn(mm + vec2(-V.x, V.y) / max(V.z, 0.3) * (under ? 0.1 : uArtDepthMM), win, under ? 1.0 : uGrow, 1.0);
     if (uHasDepth > 0.5 && uPom > 0.0) {
-      float aspect = uArtWin.z / uArtWin.w;
+      float aspect = win.z / win.w;
       vec2 dir = -V.xy / max(V.z, 0.3) * uPom * vec2(1.0, aspect) * 0.07;
       float steps = mix(16.0, 40.0, clamp(length(V.xy) * 1.5, 0.0, 1.0));
       vec2 dc = dir / steps;
@@ -284,6 +306,12 @@ const FRAG = /* glsl */ `
       if (uHasArt > 0.5) {
         float subj;
         behind = artInWindow(mm, V, subj);
+        // full art: the picture darkened where the words sit on it, deep under the rules, lighter under the name
+        if (uScrim > 0.0) {
+          float sy = 1.0 - mm.y / uSize.y;
+          float shade = 0.8 * smoothstep(0.64, 0.3, sy) + 0.6 * smoothstep(0.8, 0.95, sy);
+          behind *= pow(1.0 - uScrim * clamp(shade, 0.0, 0.85), 2.2);
+        }
         f_subject = subj;
         behind = foilAll(behind, cuv, V, vec3(0.0, 0.0, 1.0), L, T, 1.0, 0.0, 0.0, 0.0);
         f_subject = 0.0;

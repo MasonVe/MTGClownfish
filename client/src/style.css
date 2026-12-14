@@ -3877,3 +3877,8 @@ body.in-game .talk.show {
   font-weight: 700;
   font-display: block;
 }
+
+/* a Card Bling row that doesn't apply right now (printed cards; a borderless card's "Finish on") */
+.modal.bling .settings-row.off {
+  opacity: 0.45;
+}

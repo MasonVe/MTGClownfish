@@ -3,10 +3,13 @@ import { OVERLAY_LAYER } from './stage';
 import type { CardState } from '../protocol';
 import { CANVAS_FONT, cardBackTexture, cardFaceTexture, roundRect } from './textures';
 import { CardStatus, type StatusContext } from './cardStatus';
-import { onSettings, settings } from '../settings';
+import { onSettings, settings, type Settings } from '../settings';
 import { faceAssets, faceMaterial, releaseFace, showFace } from '../rebuilt/face';
 import { SLEEVE_FOR_FINISH, sleeveMaterial } from '../rebuilt/sleeve.js';
 import { CLOCK } from '../rebuilt/common.js';
+
+/** everything Card Bling decides (a card's faces are made again when it changes) */
+const blingKey = (s: Readonly<Settings>) => `${s.cardStyle}|${s.cardFinish}|${s.cardFrame}|${s.cardFinishOn}`;
 
 /** a rebuilt card on the table, unlit (its frame lights itself): about as bright as a printed one in the table's light */
 const TABLE_LIT = 0.92;
@@ -432,7 +435,7 @@ export class CardObject {
   private rebuilt: THREE.ShaderMaterial | null = null;
   private sleeveFront: THREE.ShaderMaterial | null = null;
   private sleeveBack: THREE.ShaderMaterial | null = null;
-  private styleKey = `${settings.cardStyle}|${settings.cardFinish}`;
+  private styleKey = blingKey(settings);
   private readonly unsubSettings: () => void;
 
   constructor(state: CardState) {
@@ -506,7 +509,7 @@ export class CardObject {
     this.update(state);
     // Card Bling changed: the faces and sleeves again
     this.unsubSettings = onSettings((st) => {
-      const k = `${st.cardStyle}|${st.cardFinish}`;
+      const k = blingKey(st);
       if (k === this.styleKey) return;
       this.styleKey = k;
       this.faceKey = '';
@@ -569,11 +572,11 @@ export class CardObject {
         });
         this.front.material = this.frontMat;
         if (bling) {
-          const finish = settings.cardFinish;
+          const look = { finish: settings.cardFinish, on: settings.cardFinishOn, frame: settings.cardFrame };
           faceAssets(state).then((a) => {
             if (!a || this.disposed || this.faceKey !== want || settings.cardStyle !== '3d') return;
             this.rebuilt ??= faceMaterial(this.dissolve);
-            showFace(this.rebuilt, a, finish);
+            showFace(this.rebuilt, a, look);
             this.front.material = this.dress(this.rebuilt);
           });
         } else if (this.rebuilt) {

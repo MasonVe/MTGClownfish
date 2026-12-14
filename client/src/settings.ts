@@ -17,6 +17,11 @@ export type OnOff = 'on' | 'off';
 export type CardStyle = 'print' | '3d';
 /** the rebuilt cards' finish (and the sleeve that goes with it) */
 export type CardFinish = 'none' | 'rainbow' | 'gold' | 'ghost' | 'aurora' | 'diamond' | 'molten';
+/** the 3D cards' frame: bordered (the printed frame, the art popping out of its window); borderless (the art under the
+ *  whole card, the bars and text box as frosted glass); full art (no frame at all, pale words on the picture) */
+export type CardFrame = 'bordered' | 'borderless' | 'fullart';
+/** where a bordered card's finish goes: the whole card, or its frame alone */
+export type CardFinishOn = 'card' | 'frame';
 /** the battlefield's surroundings (scene/environments.ts) */
 export type Environment = 'ritual' | 'selesnya' | 'shoals' | 'orzhov' | 'boros';
 /** the interface's size relative to Auto (which fits it to the window), in percent (uiScale.ts) */
@@ -50,11 +55,13 @@ export interface Settings {
   uiSize: UiSize;
   cardStyle: CardStyle;
   cardFinish: CardFinish;
+  cardFrame: CardFrame;
+  cardFinishOn: CardFinishOn;
 }
 
 export type AutoDecisionScope = 'game' | 'session' | 'always';
 
-export const DEFAULT_SETTINGS: Settings = { environment: 'ritual', frameRate: 'auto', particles: 'full', floorDetail: 'high', resolution: 'high', stackHold: '0', autoPassOwn: 'off', autoTriggers: 'off', autoReplacements: 'off', autoDamage: 'off', warnings: 'on', confirmCosts: 'off', attackCount: 'on', autoDecisions: 'on', autoDecisionScope: 'session', uiSize: '100', cardStyle: 'print', cardFinish: 'rainbow' };
+export const DEFAULT_SETTINGS: Settings = { environment: 'ritual', frameRate: 'auto', particles: 'full', floorDetail: 'high', resolution: 'high', stackHold: '0', autoPassOwn: 'off', autoTriggers: 'off', autoReplacements: 'off', autoDamage: 'off', warnings: 'on', confirmCosts: 'off', attackCount: 'on', autoDecisions: 'on', autoDecisionScope: 'session', uiSize: '100', cardStyle: 'print', cardFinish: 'rainbow', cardFrame: 'bordered', cardFinishOn: 'card' };
 
 const STORE_KEY = 'mtgclownfish.settings';
 const CHOICES: { [K in keyof Settings]: readonly Settings[K][] } = {
@@ -76,6 +83,8 @@ const CHOICES: { [K in keyof Settings]: readonly Settings[K][] } = {
   uiSize: UI_SIZES,
   cardStyle: ['print', '3d'],
   cardFinish: ['none', 'rainbow', 'gold', 'ghost', 'aurora', 'diamond', 'molten'],
+  cardFrame: ['bordered', 'borderless', 'fullart'],
+  cardFinishOn: ['card', 'frame'],
 };
 
 function load(): Settings {

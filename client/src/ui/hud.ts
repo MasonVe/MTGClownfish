@@ -586,6 +586,37 @@ export class Hud {
     });
     styleRow.append(styleText, seg);
     rows.append(styleRow);
+    // a row of choices for a 3D card (each greyed out while it doesn't apply)
+    const choiceRow = <K extends 'cardFrame' | 'cardFinishOn'>(key: K, label: string, hint: string, choices: [Settings[K], string][]) => {
+      const r = h('div', 'settings-row');
+      const text = h('div', 'settings-text');
+      text.append(h('div', 'settings-label', label), h('div', 'settings-hint', hint));
+      const sg = h('div', 'seg');
+      const buttons = choices.map(([v, name]) => {
+        const b = h('button', '', name);
+        b.onclick = () => setSetting(key, v);
+        sg.append(b);
+        return [v, b] as const;
+      });
+      r.append(text, sg);
+      rows.append(r);
+      return (st: Readonly<Settings>, enabled: boolean) => {
+        r.classList.toggle('off', !enabled);
+        buttons.forEach(([v, b]) => {
+          b.classList.toggle('on', st[key] === v);
+          b.disabled = !enabled;
+        });
+      };
+    };
+    const frameSync = choiceRow('cardFrame', 'Frame', 'Bordered is the printed frame, the art’s subject stepping out of its window. Borderless lays the art under the whole card, its name and text on frosted glass. Full art has no frame at all: the words sit on the picture.', [
+      ['bordered', 'Bordered'],
+      ['borderless', 'Borderless'],
+      ['fullart', 'Full art'],
+    ]);
+    const onSync = choiceRow('cardFinishOn', 'Finish on', 'On a bordered card, the finish covers the whole card, or only its frame (the art keeps its own colours).', [
+      ['card', 'Whole card'],
+      ['frame', 'Frame only'],
+    ]);
     rows.append(h('div', 'settings-group', 'Finish'));
     const finishes: [CardFinish, string, string][] = [
       ['rainbow', 'Rainbow foil', 'Lit from beneath, through the inks'],
@@ -607,6 +638,8 @@ export class Hud {
     panel.append(rows);
     const sync = (st: Readonly<Settings>) => {
       styleButtons.forEach(([v, b]) => b.classList.toggle('on', st.cardStyle === v));
+      frameSync(st, st.cardStyle === '3d');
+      onSync(st, st.cardStyle === '3d' && st.cardFrame === 'bordered');
       tiles.forEach(([v, b]) => {
         b.classList.toggle('on', st.cardFinish === v);
         b.disabled = st.cardStyle !== '3d';
