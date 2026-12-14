@@ -180,7 +180,8 @@ function drawPanel(w, gs, card, p, syms, icon, opts) {
 /** the name, shrunk to fit beside the mana cost (drawn right to left, each symbol with a little drop shadow) */
 function nameAndCost(w, gs, syms, name, mana, n, k, ink, shadow) {
   const costSyms = mana.match(/\{[^}]+\}/g) ?? [];
-  const d = Math.min(3.25 * k, n.h * 0.62) * PX;
+  // a little larger than print: shrunk to a card in the hand, the symbols' marks must still read
+  const d = Math.min(3.9 * k, n.h * 0.72) * PX;
   let x = (n.x + n.w - 1.25 * k) * PX;
   const cy = (n.y + n.h / 2) * PX;
   for (const s of [...costSyms].reverse()) {
@@ -220,7 +221,10 @@ function typeLine(w, gs, type, t, icon, rarity, k, ink, shadow) {
 function symbol(g, syms, s, x, y, d) {
   const img = syms.get(s);
   if (img) {
+    // more contrast: the dark mark on the pale disc stays dark when the card is drawn small
+    g.filter = 'contrast(1.45)';
     g.drawImage(img, x, y, d, d);
+    g.filter = 'none';
     return;
   }
   g.fillStyle = '#cac5c0';
