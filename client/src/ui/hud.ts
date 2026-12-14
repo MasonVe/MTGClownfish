@@ -1,6 +1,7 @@
 import { autoYieldKey, type AutoDecisions, type CardState, type ChoiceOption, type GameState, type PlayerState, type Prompt, type RequestMsg, type ResolvingSource, type Selection } from '../protocol';
 import { DEFAULT_SETTINGS, onSettings, setSetting, type CardFinish, type CardStyle, type Settings } from '../settings';
-import { cardArtUrl, cardImageUrl, cardZoomUrl } from '../scene/textures';
+import { cardArtUrl } from '../scene/textures';
+import { previewUrl, wearsBling } from '../rebuilt/snapshot';
 import { STEPS, fullControl, onStops, resetStops, setFullControl, setStop, stopsNow } from '../stops';
 import { sfx } from '../audio';
 import { fullscreenSupported, isFullscreen, onFullscreen, setFullscreen } from '../fullscreen';
@@ -1396,7 +1397,7 @@ export class Hud {
       el.style.zIndex = String(shown.length - i);
       el.setAttribute('aria-label', `${name} · ${kind}${who ? ` · ${who}` : ''}`);
       const face = h('div', 'stack-face');
-      if (card?.visible) void cardImageUrl(card).then((url) => { if (url) face.style.backgroundImage = `url("${url}")`; });
+      if (card?.visible) void previewUrl(card, 'normal').then((url) => { if (url) face.style.backgroundImage = `url("${url}")`; });
       else face.textContent = name;
       el.append(face);
       // an ability: "always pass on this" (every copy of it), lit while it's on
@@ -1502,7 +1503,7 @@ export class Hud {
     const el = h('div', 'source-header');
     const card = src.card != null ? state?.cards[src.card] : undefined;
     const art = h('div', 'source-art');
-    if (card) void cardImageUrl(card).then((url) => { if (url) art.style.backgroundImage = `url("${url}")`; });
+    if (card) void previewUrl(card, 'normal').then((url) => { if (url) art.style.backgroundImage = `url("${url}")`; });
     const body = h('div', 'source-body');
     const kind = src.trigger ? 'Triggered ability' : src.ability ? 'Ability' : 'Spell';
     const who = src.controller != null ? state?.players.find((p) => p.id === src.controller)?.name : undefined;
@@ -2056,8 +2057,10 @@ export class Hud {
       return;
     }
     this.zoom.classList.toggle('right', side === 'right');
-    this.zoom.classList.toggle('foil', card.foil === 'foil');
-    this.zoom.classList.toggle('etched', card.foil === 'etched');
+    // (a 3D card's finish is in its still)
+    const bling = wearsBling(card);
+    this.zoom.classList.toggle('foil', !bling && card.foil === 'foil');
+    this.zoom.classList.toggle('etched', !bling && card.foil === 'etched');
     // a token copy's art is the real card's: say it's a token
     const tags = card.token && card.zone === 'Battlefield' ? [h('span', 'zs-total zs-token', 'Token')] : [];
     this.zoomStats.replaceChildren(...tags, ...notes.map((n) => h('span', 'zs-total', n)), ...ptBreakdown(card));
@@ -2070,7 +2073,7 @@ export class Hud {
     this.zoomImg.removeAttribute('src');
     this.zoom.classList.add('show');
     const id = card.id;
-    cardZoomUrl(card).then((url) => {
+    previewUrl(card, 'large').then((url) => {
       if (this.zoomFor !== id) return;
       if (url) this.zoomImg.src = url;
       else this.zoomText.textContent = `${card.name}\n${card.typeLine ?? ''}\n\n${card.text ?? ''}`;
@@ -2201,7 +2204,7 @@ export class Hud {
       const img = h('img');
       const fallback = h('div', 'thumb-fallback', `${card.name ?? ''}\n${card.typeLine ?? ''}\n\n${card.text ?? ''}`);
       el.append(h('div', 'cast-caption', caption), img);
-      cardImageUrl(card).then((url) => (url ? (img.src = url) : el.append(fallback)));
+      previewUrl(card, 'normal').then((url) => (url ? (img.src = url) : el.append(fallback)));
       this.root.append(el);
       let hovered = false;
       let elapsed = 0;
@@ -3125,11 +3128,11 @@ export class Hud {
 
   private cardThumb(card: CardState): HTMLElement {
     const el = h('button', 'thumb');
-    if (card.foil) el.classList.add(card.foil);
+    if (card.foil && !wearsBling(card)) el.classList.add(card.foil);
     const img = h('img');
     img.alt = card.name ?? '';
     el.append(img);
-    cardZoomUrl(card).then((url) => {
+    previewUrl(card, 'large').then((url) => {
       if (url) img.src = url;
       else el.append(h('div', 'thumb-fallback', card.name ?? ''));
     });

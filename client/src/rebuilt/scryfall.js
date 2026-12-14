@@ -62,13 +62,43 @@ let symbology = null;
 /** Scryfall's symbol list ({T}, {W}, {2/W}, ...) and where each one's drawing is */
 async function symbols() {
   if (!symbology) {
-    symbology = fetch(`${API}/symbology`).then((r) => r.json()).then((j) => {
+    symbology = fetch(`${API}/symbology`, { headers: { Accept: 'application/json' } }).then((r) => {
+      if (!r.ok) throw new Error(`Scryfall symbology: ${r.status}`);
+      return r.json();
+    }).then((j) => {
       const m = new Map();
       for (const s of j.data) m.set(s.symbol, s.svg_uri);
       return m;
     });
+    // a failure is tried again next time, not kept
+    symbology.catch(() => { symbology = null; });
   }
   return symbology;
+}
+
+const symbolCache = new Map();
+/**
+ * A symbol's drawing, ready for a canvas. Scryfall's SVGs give only a viewBox, no width or height, and some Chromium
+ * builds (the desktop app's among them) draw such an SVG onto a canvas as nothing: so the SVG is fetched, given a
+ * size, and loaded from a blob (same origin, so the canvas stays readable), decoded before it's used. A failure isn't
+ * kept, so the next card tries again.
+ */
+function symbolImage(url) {
+  if (!symbolCache.has(url)) {
+    const job = (async () => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`symbol ${res.status}: ${url}`);
+      const svg = await res.text();
+      const sized = svg.replace(/<svg\b([^>]*)>/, (m, attrs) => (/\swidth=/.test(attrs) ? m : `<svg${attrs} width="128" height="128">`));
+      const img = new Image();
+      img.src = URL.createObjectURL(new Blob([sized], { type: 'image/svg+xml' }));
+      await img.decode();
+      return img;
+    })();
+    job.catch(() => symbolCache.delete(url));
+    symbolCache.set(url, job);
+  }
+  return symbolCache.get(url);
 }
 
 const imageCache = new Map();
@@ -95,7 +125,7 @@ export async function symbolImages(...texts) {
   await Promise.all([...want].map(async (s) => {
     const url = m.get(s);
     if (!url) return;
-    try { out.set(s, await loadImage(url)); } catch { /* drawn as its letters instead */ }
+    try { out.set(s, await symbolImage(url)); } catch { /* drawn as its letters instead */ }
   }));
   return out;
 }
@@ -107,7 +137,7 @@ export function setIcon(set) {
     icons.set(set, (async () => {
       try {
         const j = await (await fetch(`${API}/sets/${set}`)).json();
-        return j.icon_svg_uri ? await loadImage(j.icon_svg_uri) : null;
+        return j.icon_svg_uri ? await symbolImage(j.icon_svg_uri) : null;
       } catch {
         return null;
       }

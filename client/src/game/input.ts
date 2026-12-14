@@ -110,6 +110,15 @@ export class Input {
       return;
     }
     this.setHover(this.pick(e));
+    // a hovered hand card turns toward the pointer
+    const obj = this.hovered != null ? this.table.cards.get(this.hovered) : undefined;
+    if (obj && this.table.isLocalHand(obj.id)) {
+      const hit = this.ray.intersectObjects(obj.meshes, false).find((h) => h.uv);
+      if (hit?.uv) {
+        obj.setTilt(hit.uv.x - 0.5, hit.uv.y - 0.5);
+        this.stage.wake(0.4);
+      }
+    }
   }
 
   private setHover(id: number | null): void {

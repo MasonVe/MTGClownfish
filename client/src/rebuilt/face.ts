@@ -65,6 +65,8 @@ export interface FaceAssets {
   plate: { map: THREE.Texture; depth: THREE.Texture } | null;
   /** the materials showing this face, to update when its depth or plate arrive */
   users: Set<THREE.ShaderMaterial>;
+  /** settles once its depth and clean plate are in (or couldn't be made) */
+  ready: Promise<void>;
 }
 
 const faces = new Map<string, Promise<FaceAssets | null>>();
@@ -119,7 +121,7 @@ async function makeFace(state: CardState): Promise<FaceAssets | null> {
     return baked.get(fullArt)!;
   };
 
-  const assets: FaceAssets = { panel, kind: fk, text, art: null, aspect: 1.37, depth: null, threshold: 0.3, plate: null, users: new Set() };
+  const assets: FaceAssets = { panel, kind: fk, text, art: null, aspect: 1.37, depth: null, threshold: 0.3, plate: null, users: new Set(), ready: Promise.resolve() };
   const url: string | null = face.art;
   if (url) {
     const img = await loadImage(url).catch(() => null);
@@ -131,7 +133,7 @@ async function makeFace(state: CardState): Promise<FaceAssets | null> {
       assets.art = t;
       assets.aspect = img.width / img.height;
       // the depth and the plate follow when they're ready (the warm-up has usually made them already)
-      void withDepth(assets, url);
+      assets.ready = withDepth(assets, url).catch(() => {});
     }
   }
   return assets;

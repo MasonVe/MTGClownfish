@@ -6,7 +6,7 @@ import { CardStatus, type StatusContext } from './cardStatus';
 import { onSettings, settings, type Settings } from '../settings';
 import { faceAssets, faceMaterial, releaseFace, showFace } from '../rebuilt/face';
 import { SLEEVE_FOR_FINISH, sleeveMaterial } from '../rebuilt/sleeve.js';
-import { CLOCK } from '../rebuilt/common.js';
+import { BLING_OWNER, CLOCK } from '../rebuilt/common.js';
 
 /** everything Card Bling decides (a card's faces are made again when it changes) */
 const blingKey = (s: Readonly<Settings>) => `${s.cardStyle}|${s.cardFinish}|${s.cardFrame}|${s.cardFinishOn}`;
@@ -383,6 +383,9 @@ export class CardObject {
   readonly body = new THREE.Group();
   /** Idle hover for flyers, under body so it never fights the strike and wobble tweens. */
   private readonly lift = new THREE.Group();
+  /** a hovered hand card turns a little toward the pointer (setTilt); between body and lift */
+  private readonly tilter = new THREE.Group();
+  private readonly tiltTarget = new THREE.Vector2();
   private hoverH = 0;
   /** a flyer brought down to the table (the enclave's vines dragging it under): it stops floating, quickly */
   grounded = false;
@@ -502,7 +505,8 @@ export class CardObject {
     });
 
     this.lift.add(this.glow, this.edge, this.front, this.back, this.badge, this.tokenTag, this.speedMark, ...this.speedDims, this.status.group);
-    this.body.add(this.lift);
+    this.tilter.add(this.lift);
+    this.body.add(this.tilter);
     this.root.add(this.body);
     this.root.rotation.order = 'YXZ';
     this.root.userData.cardId = state.id;
@@ -551,12 +555,13 @@ export class CardObject {
     // face down shows the back, except a card you may look at sitting in exile (Gonti's, an impulse draw): it's in
     // your band of cards to cast, so you see what it is
     const shown = state.visible && (!state.faceDown || (state.peek && state.zone === 'Exile'));
-    const key = shown ? `${state.name}|${state.set}|${state.cn}|${state.state}` : 'back';
-    const bling = settings.cardStyle === '3d';
+    // Card Bling is for your own cards: everyone else's (the computer's decks among them) stay printed
+    const bling = settings.cardStyle === '3d' && state.owner != null && state.owner === BLING_OWNER.id;
+    const key = (shown ? `${state.name}|${state.set}|${state.cn}|${state.state}` : 'back') + (bling ? '|3d' : '');
     this.back.material = bling ? this.sleeve('back') : this.backMat;
     if (key !== this.faceKey) {
       this.faceKey = key;
-      if (key === 'back') {
+      if (!shown) {
         this.frontMat.map = cardBackTexture();
         this.frontMat.emissiveMap = cardBackTexture();
         this.frontMat.needsUpdate = true;
@@ -587,7 +592,7 @@ export class CardObject {
     this.drawBadge();
     this.tokenTag.visible = !!state.token && state.zone === 'Battlefield' && state.visible;
     // (a 3D card's finish is Card Bling's, not the printing's foil)
-    this.showFoil(key !== 'back' && !bling ? state.foil : undefined);
+    this.showFoil(shown && !bling ? state.foil : undefined);
     this.status.sync(state, this.onTable, this.statusContext);
     this.showNextCast();
   }
@@ -660,6 +665,14 @@ export class CardObject {
       this.lift.add(this.foil);
     }
     this.foil.visible = true;
+  }
+
+  /**
+   * A hovered hand card turns toward the pointer: u, v are where it points on the card, -0.5..0.5 from its middle
+   * (the side under the pointer dips away, as if pressed). It eases back flat once it isn't hovered.
+   */
+  setTilt(u: number, v: number): void {
+    this.tiltTarget.set(u, v);
   }
 
   /** Marks a creature that must attack this combat (across its art, clear of the Token tag and its name). */
@@ -927,6 +940,15 @@ export class CardObject {
     if (this.rebuilt || this.sleeveFront || this.sleeveBack) {
       CLOCK.value = performance.now() / 1000;
       for (const m of this.blingMats()) m.uniforms.uTint.value.copy(this.frontMat.emissive);
+    }
+    // the hover tilt (a hand card under the pointer), easing in and back out
+    if (!this.hovered) this.tiltTarget.set(0, 0);
+    const tx = -this.tiltTarget.y * 0.6, ty = this.tiltTarget.x * 0.6;
+    if (this.tilter.rotation.x !== tx || this.tilter.rotation.y !== ty) {
+      const k = Math.min(1, dt * 12);
+      this.tilter.rotation.x += (tx - this.tilter.rotation.x) * k;
+      this.tilter.rotation.y += (ty - this.tilter.rotation.y) * k;
+      if (Math.abs(tx - this.tilter.rotation.x) < 1e-4 && Math.abs(ty - this.tilter.rotation.y) < 1e-4) this.tilter.rotation.set(tx, ty, 0);
     }
     const target = this.highlight === 'none' && !this.hovered ? 0 : 1;
     this.glowStrength += (target - this.glowStrength) * Math.min(1, dt * 10);

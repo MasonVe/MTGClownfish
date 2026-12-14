@@ -2023,7 +2023,8 @@ export class Table {
       }
       const tops = mesh.userData.tops;
       const mats = mesh.material as THREE.Material[];
-      if (settings.cardStyle === '3d') {
+      // (your own library: Card Bling dresses your cards only)
+      if (settings.cardStyle === '3d' && p.id === this.localId) {
         tops.sleeve.uniforms.uKind.value = SLEEVE_FOR_FINISH[settings.cardFinish];
         mats[2] = tops.sleeve;
       } else mats[2] = tops.printed;

@@ -1,4 +1,6 @@
 import { holdForWarmUp, startWarmUp, warmUpStatus } from './cards/warmup';
+import { BLING_OWNER } from './rebuilt/common.js';
+import { setSnapshotRenderer } from './rebuilt/snapshot';
 import { fullControl, onStops, setFullControl, setStop, stopsNow } from './stops';
 import './style.css';
 import './theme.css';
@@ -26,6 +28,8 @@ import { claudeKey, DeckSetup, type GameSetup } from './ui/decks';
 import { askName, joinScreen, LobbyView, onlineChooser } from './ui/lobby';
 
 const stage = new Stage(document.getElementById('stage') as HTMLCanvasElement);
+// the previews of your 3D cards (the zoom, the stack) are stills drawn by the table's renderer
+setSnapshotRenderer(stage.renderer);
 const table = new Table(stage);
 const hud = new Hud();
 // hold Command (Ctrl on Windows) for the prompt's actions around the pointer
@@ -358,7 +362,7 @@ async function handle(msg: ServerMsg): Promise<void> {
       hud.loading(`Shuffling up…\n${msg.decks.join('  vs  ')}`);
       // the rebuilt cards' art: prepared from now, while Forge sets the table
       // the art's depth and clean plates, for Card Bling's 3D cards (printed cards need none of it)
-      startWarmUp(settings.cardStyle === '3d' ? msg.art : undefined);
+      startWarmUp(settings.cardStyle === '3d' ? msg.art?.filter((d) => d.own) : undefined);
       shuffling = `Shuffling up…\n${msg.decks.join('  vs  ')}`;
       break;
     case 'gameStarted':
@@ -382,6 +386,8 @@ async function handle(msg: ServerMsg): Promise<void> {
       hud.setStack(null, -1);
       hud.resetPlayers();
       table.localId = msg.you[0];
+      // Card Bling dresses this player's own cards
+      BLING_OWNER.id = msg.you[0];
       gameOverShown = false;
       setFullControl('off');
       sendOptions();
