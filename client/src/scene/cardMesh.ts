@@ -944,7 +944,12 @@ export class CardObject {
     // the hover tilt (a hand card under the pointer), easing in and back out
     if (!this.hovered) this.tiltTarget.set(0, 0);
     const tx = -this.tiltTarget.y * 0.6, ty = this.tiltTarget.x * 0.6;
-    if (this.tilter.rotation.x !== tx || this.tilter.rotation.y !== ty) {
+    if (this.state.zone !== 'Hand') {
+      // a card played from the hand is still hovered (the pointer hasn't moved off it): flat at once, or its tilt
+      // sinks one side into the table until the pointer leaves
+      this.tiltTarget.set(0, 0);
+      this.tilter.rotation.set(0, 0, 0);
+    } else if (this.tilter.rotation.x !== tx || this.tilter.rotation.y !== ty) {
       const k = Math.min(1, dt * 12);
       this.tilter.rotation.x += (tx - this.tilter.rotation.x) * k;
       this.tilter.rotation.y += (ty - this.tilter.rotation.y) * k;
