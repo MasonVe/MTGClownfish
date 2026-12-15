@@ -86,7 +86,10 @@ const symbolCache = new Map();
 function symbolImage(url) {
   if (!symbolCache.has(url)) {
     const job = (async () => {
-      const res = await fetch(url);
+      // The HTTP cache can hold a copy this CORS fetch refuses (net::ERR_FAILED; the HUD's own <img> symbols load
+      // the same URLs, and they're cached for a year): then every symbol fell back to its letters. Refetch past the
+      // cache, which also replaces the bad copy.
+      const res = await fetch(url).catch(() => fetch(url, { cache: 'reload' }));
       if (!res.ok) throw new Error(`symbol ${res.status}: ${url}`);
       const svg = await res.text();
       const sized = svg.replace(/<svg\b([^>]*)>/, (m, attrs) => (/\swidth=/.test(attrs) ? m : `<svg${attrs} width="128" height="128">`));
