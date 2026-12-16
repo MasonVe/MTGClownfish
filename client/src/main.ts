@@ -15,7 +15,6 @@ import { Input, type AimTarget } from './game/input';
 import { CameraDirector } from './game/camera';
 import { CONVOKE_INPUT, Hud } from './ui/hud';
 import { TableTalk } from './ui/talk';
-import { RadialMenu } from './ui/radial';
 import { manaWheel } from './ui/manaWheel';
 import { countPicker } from './ui/countPicker';
 import { sfx } from './audio';
@@ -27,8 +26,6 @@ import { askName, joinScreen, LobbyView, onlineChooser } from './ui/lobby';
 const stage = new Stage(document.getElementById('stage') as HTMLCanvasElement);
 const table = new Table(stage);
 const hud = new Hud();
-// hold Command (Ctrl on Windows) for the prompt's actions around the pointer
-new RadialMenu(() => hud.radialActions(), () => document.body.classList.contains('in-game') && !document.querySelector('.modal, .tour'));
 // arrows aimed at a player end on their badge, wherever the HUD has put it
 table.badgeAt = (id) => hud.badgeCenter(id);
 // tethers from a spell or ability on the Stack start at its card in the panel; hovering one shows its targets

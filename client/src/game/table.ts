@@ -81,6 +81,22 @@ interface FxCause {
   ability: boolean;
 }
 
+const corner = new THREE.Vector3();
+/**
+ * A card coming down onto the table turns flat as it falls, and in the last moments of the fall it can still be
+ * at an angle low enough for a corner to dip under the mat: lift it so no corner is below where it will lie.
+ */
+function keepAbove(root: THREE.Object3D, floor: number): void {
+  root.updateMatrix();
+  let low = Infinity;
+  for (const x of [-CARD_W / 2, CARD_W / 2]) {
+    for (const y of [-CARD_H / 2, CARD_H / 2]) {
+      low = Math.min(low, corner.set(x, y, 0).applyMatrix4(root.matrix).y);
+    }
+  }
+  if (low < floor) root.position.y += floor - low;
+}
+
 export class Table {
   readonly cards = new Map<number, CardObject>();
   state: GameState | null = null;
@@ -893,6 +909,7 @@ export class Table {
           root.position.copy(curve.getPoint(Math.min(1, st.t)));
           root.quaternion.slerpQuaternions(startQuat, endQuat, Math.min(1, st.t));
           root.scale.setScalar(startScale + (endScaleV.x - startScale) * st.t);
+          if (p.space === 'table') keepAbove(root, end.y);
           if (to === 'Stack' || from === 'Stack') {
             this.fx.trail(root.position, trailColor, 0.22);
             this.magic.trail(root.position, obj.state.colors, 0.8);

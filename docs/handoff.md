@@ -68,9 +68,8 @@ keyword tests passed after the update.
   CORS fetch refused: `rebuilt/scryfall.js` retries with `cache: 'reload'`); cards played from the hand kept their
   hover tilt and sank into the table, and flights could dip a corner under the mat (`cardMesh.ts` flat outside the
   hand; `table.ts` `keepAbove`).
-- **Only on `rebuilt-cards`, though not card-builder work:** the ⌘/Ctrl radial menu was turned off there
-  (`main.ts`, 6d24c9b: the user asked for it gone; `ui/radial.ts` kept, the mana wheel uses its look), and the
-  `keepAbove` landing fix. `main` still opens the radial menu; port both if `main` is ever built on its own.
+- The ⌘/Ctrl radial menu is turned off (the user asked for it gone; `ui/radial.ts` is kept, the mana wheel uses its
+  look) and the `keepAbove` landing fix is in: both made on `rebuilt-cards`, copied to `main` on 2026-12-16.
 
 ## What it is
 
