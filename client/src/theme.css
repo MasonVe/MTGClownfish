@@ -1751,6 +1751,13 @@ body:not(.in-game) .plate {
   opacity: 1;
 }
 
+/* over the hit-counter cards in the middle of the table (Mari, Etrata): an assassin's crimson */
+.hit-label {
+  color: #ffd9d2;
+  background: rgba(70, 18, 20, 0.78);
+  border-color: rgba(230, 90, 80, 0.6);
+}
+
 /* the hover zoom's "Token" chip: gilt, like the tag on the token itself */
 .zoom-stats .zs-token {
   color: var(--gilt-hi);

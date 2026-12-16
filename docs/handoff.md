@@ -243,6 +243,13 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   morph, whose real face would bring its real P/T): the state is
   serialized per viewer with `SocketGuiGame.mayPeek`, which sends the real face but keeps `faceDown: true` and adds
   `peek: true`. Only then do they reach your playable-from-exile band; the client shows them face up in exile only.
+- **Hit counters** (Mari, the Killing Quill; Etrata, the Silencer): exiled cards with one leave their owner's exile
+  pile and lie in a row across the middle of the table (the gap between a duel's mats, the open middle at three or
+  four), grouped by owner, each group under a crimson label ("Vesna · 2 hit cards"): Mari takes a counter off a card
+  the damaged player owns, Etrata counts three per owner. With its counter gone a card goes back to its pile. A
+  click on one picks it rather than opening the pile. Forge names the counter `Hit` (`hitCounters` in
+  `scene/layout.ts`). In devState: `aiexile=Grizzly Bears|Counters:HIT=1`, and set `activeplayer`/`activephase`,
+  or applying the state fails (an index of -1 in `GameState.applyGameOnThread`).
 - **The client:**
   - `main.ts` routes messages and wires handlers.
   - `game/table.ts` holds card objects, the update pipeline and animations.

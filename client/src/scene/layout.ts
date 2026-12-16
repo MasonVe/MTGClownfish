@@ -76,6 +76,77 @@ const BOARD_SCALE = 1.32;
  */
 const EXILE_STRIP = { x: -19.5, z: 10.9, w: 40.5, h: 5.3, scale: 1.5, gutter: 0.5 };
 
+/**
+ * Exiled cards with a hit counter (Mari, the Killing Quill; Etrata, the Silencer) gather in the middle of the table,
+ * out of their owners' exile piles, so everyone can see at a glance what's there to be cashed in: grouped by owner
+ * (Mari's Assassins take a counter off a card the damaged player owns; Etrata counts three per owner), in a row
+ * across the gap between a duel's mats or the open middle of a table of three or four. A card whose counter is taken
+ * off goes back to its pile.
+ */
+const HIT_ROW = { duelScale: 0.72, mpScale: 0.85, gutter: 0.25, groupGap: 0.8, maxW: 30, labelW: 4.6 };
+
+/** How many hit counters a card has (Forge names the counter "Hit"). */
+export function hitCounters(c: CardState | undefined): number {
+  return c?.counters?.Hit ?? c?.counters?.HIT ?? 0;
+}
+
+/** The exiled cards with hit counters, grouped by owner (in seat order, you first). */
+export function hitCounterGroups(state: GameState, localId: number): { owner: PlayerState; ids: number[] }[] {
+  const seats = seatsFor(state, localId);
+  const exiled = state.players.flatMap((p) => p.zones.Exile).filter((id) => hitCounters(state.cards[id]) > 0);
+  if (!exiled.length) return [];
+  const groups: { owner: PlayerState; ids: number[] }[] = [];
+  for (const seat of seats) {
+    const ids = exiled.filter((id) => state.cards[id]?.owner === seat.player.id);
+    if (ids.length) groups.push({ owner: seat.player, ids });
+  }
+  // an owner who has left the table still has cards there
+  const placed = new Set(groups.flatMap((g) => g.ids));
+  for (const p of state.players) {
+    const ids = exiled.filter((id) => !placed.has(id) && state.cards[id]?.owner === p.id);
+    if (ids.length) groups.push({ owner: p, ids });
+  }
+  return groups;
+}
+
+/**
+ * Where each hit-counter card lies (its centre), and each owner group's label point (above its first card's top
+ * left corner): one row centred in the table's middle, overlapping like a fanned row when it's too long.
+ */
+export function hitCounterRow(state: GameState, localId: number): {
+  cards: Map<number, THREE.Vector3>;
+  labels: { owner: PlayerState; count: number; at: THREE.Vector3 }[];
+  scale: number;
+} {
+  const groups = hitCounterGroups(state, localId);
+  const cards = new Map<number, THREE.Vector3>();
+  const labels: { owner: PlayerState; count: number; at: THREE.Vector3 }[] = [];
+  if (!groups.length) return { cards, labels, scale: 1 };
+  const duel = seatsFor(state, localId).length <= 2;
+  const centre = duel ? DUEL_CIRCLE : TABLE_CIRCLE;
+  const scale = duel ? HIT_ROW.duelScale : HIT_ROW.mpScale;
+  const w = CARD_W * scale;
+  const n = groups.reduce((a, g) => a + g.ids.length, 0);
+  const gaps = (groups.length - 1) * HIT_ROW.groupGap;
+  const natural = n * w + (n - 1) * HIT_ROW.gutter + gaps;
+  // too many for the row: the cards overlap (each group still starts clear of the last)
+  const step = natural > HIT_ROW.maxW ? Math.max(0.35, (HIT_ROW.maxW - w - gaps) / Math.max(1, n - 1)) : w + HIT_ROW.gutter;
+  // each group at least as wide as its label, so the labels never run into each other
+  const widths = groups.map((g) => Math.max(step * (g.ids.length - 1) + w, groups.length > 1 ? HIT_ROW.labelW : 0));
+  const total = widths.reduce((a, b) => a + b, 0) + gaps;
+  let left = centre.x - total / 2;
+  let i = 0;
+  groups.forEach((g, gi) => {
+    labels.push({ owner: g.owner, count: g.ids.length, at: new THREE.Vector3(left, 0, centre.z - (CARD_H * scale) / 2 - 0.12) });
+    g.ids.forEach((id, k) => {
+      cards.set(id, new THREE.Vector3(left + w / 2 + step * k, 0.05 + i * 0.004, centre.z));
+      i++;
+    });
+    left += widths[gi] + HIT_ROW.groupGap;
+  });
+  return { cards, labels, scale };
+}
+
 /** Pile anchors per seat (graveyard, exile, library, command). */
 const LOCAL_PILES = {
   library: new THREE.Vector3(23.4, 0, 6.6),
@@ -513,6 +584,13 @@ export function computeLayout(
       order: 100 - depth,
     });
   });
+
+  // ---- exiled cards with hit counters, gathered in the middle of the table (they face you, to be read) ----
+  const hits = hitCounterRow(state, localId);
+  let hi = 0;
+  for (const [id, pos] of hits.cards) {
+    out.set(id, { space: 'table', pos, rot: flat.clone(), scale: hits.scale, faceUp: true, order: hi++ });
+  }
 
   // ---- cards you may play from exile, laid out just below your mat (wherever their owner's exile is) ----
   if (localSeat && strip.length) {
