@@ -406,10 +406,11 @@ export class Stage {
       this.keyLight.color.set('#ffcf98');
     } else {
       this.keyLight.position.set(-14, 40, 22);
-      this.keyLight.color.set('#ffe6c4');
+      // in the enclave, sunlight come down through leaves: a warmer gold
+      this.keyLight.color.set(id === 'selesnya' ? '#ffdca0' : '#ffe6c4');
     }
     this.keyLight.intensity = id === 'boros' ? 2.9 : 2.1;
-    this.renderer.toneMappingExposure = id === 'boros' ? 1.12 : 1.05;
+    this.renderer.toneMappingExposure = id === 'boros' ? 1.12 : id === 'selesnya' ? 0.98 : 1.05;
     const bf = blenderFloor(id);
     this.useFloorTexture(bf ? bf.src : '/table-floor.jpg');
     if (bf) this.useLightmap(bf.light);
@@ -432,10 +433,11 @@ export class Stage {
       this.hemiLight.groundColor.set('#8a6234');
       this.hemiLight.intensity = 0.8;
     } else if (id === 'selesnya') {
-      // a forest clearing: sunlit leaves above, moss and earth below
-      this.hemiLight.color.set('#fff0cc');
-      this.hemiLight.groundColor.set('#2c3a14');
-      this.hemiLight.intensity = 0.56;
+      // a clearing in deep woods: the shade's light is the canopy's green, dim, with dark moss below; the sun
+      // (the key light, warmer here) does the rest
+      this.hemiLight.color.set('#c8deb0');
+      this.hemiLight.groundColor.set('#18220c');
+      this.hemiLight.intensity = 0.4;
     } else {
       this.hemiLight.color.set('#e4f6ff');
       this.hemiLight.groundColor.set('#7a6a46');

@@ -644,8 +644,11 @@ const SELESNYA_MAIN = /* glsl */ `
     vec2 fuv = vec2(0.5 + (p.x - uFloorRect.x) / uFloorRect.z, ORZ_V - (p.y - uFloorRect.y) / uFloorRect.w);
     float inside = smoothstep(0.0, 0.025, fuv.x) * smoothstep(1.0, 0.975, fuv.x) * smoothstep(0.0, 0.025, fuv.y) * smoothstep(1.0, 0.975, fuv.y);
     vec3 col = vec3(0.03, 0.05, 0.015) * (0.75 + 0.5 * fbm(p * 0.07));
+    // the tree of life's gold (told from the stone and moss by its colour), kept warm in the shade below
+    float gold = 0.0;
     if (uHasFloor > 0.5) {
       vec3 f = texture2D(uFloor, clamp(fuv, 0.0, 1.0)).rgb;
+      gold = smoothstep(0.1, 0.25, (f.r + f.g) * 0.5 - f.b) * smoothstep(0.0, 0.08, f.r - f.g + 0.06) * inside;
       f = f * 0.85 / (1.0 + dot(f, vec3(0.3, 0.5, 0.2)) * 0.35);
       col = mix(col, f, inside);
     }
@@ -713,9 +716,14 @@ const SELESNYA_MAIN = /* glsl */ `
     }
     // the canopy's shade moving over everything (the floor's own dapples are still; these drift and sway over them)
     col *= 0.78 + 0.34 * leafShade(p);
-    // toned down in the shade, kept bright where the sun falls, so the shafts of light carry the clearing
-    float sun = smoothstep(0.5, 1.05, dot(light, vec3(0.333)));
-    col *= mix(0.86, 0.94, sun);
+    // a clearing deep in the woods: under the canopy the stone sinks into a cool green shade, and only where the sun
+    // gets through (the lightmap's dapples and, strongest, the low sun's shafts between the trunks) is it warm and
+    // bright, so the light falls on the clearing in pools and the eye goes to them
+    float sunL = dot(light, vec3(0.333));
+    float sun = smoothstep(0.3, 0.92, sunL);
+    float shaft = smoothstep(0.78, 0.95, sunL);
+    vec3 shadeTint = mix(vec3(0.34, 0.42, 0.36), vec3(0.62, 0.5, 0.3), gold);
+    col *= mix(shadeTint, vec3(1.0, 0.95, 0.8), sun) + vec3(0.12, 0.09, 0.03) * shaft;
     // the tone curve: highlights rolled off (the pale stone stops glaring), mid-tones left as they are, and an S in
     // the shadows so the unlit ground keeps its depth and detail rather than going murky; colour a little richer
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -725,7 +733,8 @@ const SELESNYA_MAIN = /* glsl */ `
     float curved = lum > knee ? hi : hi * (0.85 + 0.15 * sh);
     col *= curved / max(lum, 1e-4);
     col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.12);
-    col *= mix(1.0, 0.42, smoothstep(24.0, 60.0, length(p - uCircle.xy)));
+    // the woods close in round the clearing: darkening from just past the plaza into the trees
+    col *= mix(1.0, 0.3, smoothstep(16.0, 52.0, length(p - uCircle.xy)));
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }
