@@ -46,10 +46,12 @@ Where the project stands and how to work on it: read this first when picking the
   patch 0012 (`git -C engine/forge diff -- <its seven files> > engine/patches/0012-…`; run it from **bash**, since zsh
   doesn't split a `$FILES` variable), update `Brackets.RULES` (the date shown), rebuild. Check upstream Forge
   first: it may have updated the lists itself, and then 0012 needs reworking rather than re-applying.
-- **Mass land denial list**: 0012 also takes five planeswalkers off Forge's `mass-land-denial.txt` (Liliana of the
-  Veil, Liliana Dreadhorde General, Ajani Vengeant, Dovin Baan, Gideon Champion of Justice). Only their ultimates
-  touch lands, and Wizards' definition is cards that *regularly* destroy, exile or bounce lands, keep them tapped,
-  or change their mana, without replacing them. Since mass land denial means Bracket 5, a stray entry is costly.
+- **Mass land denial list**: 0012 also takes eight cards off Forge's `mass-land-denial.txt`: five planeswalkers whose
+  ultimate is all that touches lands (Liliana of the Veil, Liliana Dreadhorde General, Ajani Vengeant, Dovin Baan,
+  Gideon Champion of Justice), and, at the user's word, Trinisphere (doesn't touch lands), Kudzu (one land at a
+  time) and Strategy, Schmategy (only on a random roll). Damping Sphere, Bearer of the Heavens and Curse of the
+  Cabal stay. Wizards' definition is cards that *regularly* destroy, exile or bounce lands, keep them tapped, or
+  change their mana, without replacing them. Since mass land denial means Bracket 5, a stray entry is costly.
   If Forge's list changes upstream, check it the same way.
 - The EDHREC random-deck buttons show the new bracket names; their URL slugs stay EDHREC's old ones (`edhrec.ts`).
 
