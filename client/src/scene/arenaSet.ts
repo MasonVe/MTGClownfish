@@ -44,6 +44,8 @@ export interface Aperture {
   z1: number;
   sun: THREE.Vector3;
   tint: THREE.Color;
+  /** how strong its beam is, and how many of the motes it gets (1 if not given) */
+  weight?: number;
 }
 
 export interface ArenaConfig {
@@ -57,6 +59,11 @@ export interface ArenaConfig {
   /** the props' lights: colour, strength, and how much they flicker (a brazier's fire, a lantern's steadier flame) */
   propLight: { color: string; intensity: number; flicker: number };
   beamStrength: number;
+  /** how tightly each beam gathers to a bright core across its width (0: soft-edged sheets of light, as wide as the
+   *  opening; 1: a narrow shaft with a glowing core) */
+  beamCore?: number;
+  /** how dark a prop in full shade goes (its colour times this; 0.42 if not given), and the shade's tint */
+  propShade?: { floor: number; tint?: string };
   /** motes in the beams (how many, at full particles) */
   motes: number;
   /** leaves falling through the scene (how many, at full particles) */
@@ -168,8 +175,9 @@ export const ORZHOV: ArenaConfig = {
 function selesnyaApertures(): Aperture[] {
   const sun = new THREE.Vector3(110, -40, -44);
   const tint = new THREE.Color(1.0, 0.86, 0.5);
-  return ([[-30, 8], [-11, 9], [8, 8.5], [27, 9]] as const).map(([gy, gw]) => ({
-    x: -60, y0: 2.35 + gy - gw / 2 + 0.4, y1: 2.35 + gy + gw / 2 - 0.4, z0: 1.5, z1: 30, sun, tint,
+  // the two middle gaps' shafts cross the medallion: they are the clearing's beams; the outer two only glow
+  return ([[-30, 8, 0.3], [-11, 9, 1], [8, 8.5, 1], [27, 9, 0.3]] as const).map(([gy, gw, weight]) => ({
+    x: -60, y0: 2.35 + gy - gw / 2 + 0.4, y1: 2.35 + gy + gw / 2 - 0.4, z0: 1.5, z1: 30, sun, tint, weight,
   }));
 }
 
@@ -204,8 +212,10 @@ export const SELESNYA: ArenaConfig = {
   apertures: selesnyaApertures(),
   centreY: 2.35,
   propLight: { color: '#ffcf7a', intensity: 40, flicker: 0.4 },
-  beamStrength: 0.12,
-  motes: 700,
+  beamStrength: 0.3,
+  beamCore: 1,
+  propShade: { floor: 0.26, tint: '#a8c4a0' },
+  motes: 1100,
   leaves: 70,
 };
 
@@ -386,7 +396,10 @@ export class ArenaSet {
   /** Darkens a prop standing in shade: its own copies of its materials, their colour and sky dimmed. */
   private shade(ob: THREE.Object3D, sun: number): void {
     if (sun > 0.95) return;
-    const f = 0.42 + 0.58 * sun;
+    const floor = this.cfg.propShade?.floor ?? 0.42;
+    const f = floor + (1 - floor) * sun;
+    // the shade's own colour (in the woods, the canopy's green), less of it the more sun there is
+    const tint = this.cfg.propShade?.tint ? new THREE.Color(1, 1, 1).lerp(new THREE.Color(this.cfg.propShade.tint), 1 - sun) : null;
     ob.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -394,7 +407,10 @@ export class ArenaSet {
       mesh.castShadow = sun > 0.35;
       const one = (m: THREE.Material) => {
         const sm = (m as THREE.MeshStandardMaterial).clone();
-        if (sm.color) sm.color.multiplyScalar(f);
+        if (sm.color) {
+          sm.color.multiplyScalar(f);
+          if (tint) sm.color.multiply(tint);
+        }
         if (sm.envMapIntensity != null) sm.envMapIntensity *= f;
         this.shadedMats.push(sm);
         return sm;
@@ -465,7 +481,8 @@ export class ArenaSet {
         const A2 = A.clone().addScaledVector(a.sun, t), B2 = B.clone().addScaledVector(a.sun, t);
         [toGame(A), toGame(B), toGame(B2), toGame(A), toGame(B2), toGame(A2)].forEach((q) => pos.push(q.x, q.y, q.z));
         uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
-        for (let n = 0; n < 6; n++) col.push(a.tint.r, a.tint.g, a.tint.b);
+        const w = a.weight ?? 1;
+        for (let n = 0; n < 6; n++) col.push(a.tint.r * w, a.tint.g * w, a.tint.b * w);
       }
     }
     const bg = new THREE.BufferGeometry();
@@ -473,7 +490,7 @@ export class ArenaSet {
     bg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     bg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const beams = new THREE.Mesh(bg, new THREE.ShaderMaterial({
-      uniforms: { ...this.lightUniforms, uStrength: { value: this.cfg.beamStrength } },
+      uniforms: { ...this.lightUniforms, uStrength: { value: this.cfg.beamStrength }, uCore: { value: this.cfg.beamCore ?? 0 } },
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -487,16 +504,22 @@ export class ArenaSet {
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uTime; uniform float uK; uniform float uStrength;
+        uniform float uTime; uniform float uK; uniform float uStrength; uniform float uCore;
         varying vec2 vUv; varying vec3 vColor; varying vec3 vWorld;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
         void main() {
-          float across = smoothstep(0.0, 0.35, vUv.x) * smoothstep(1.0, 0.65, vUv.x);
+          float soft = smoothstep(0.0, 0.35, vUv.x) * smoothstep(1.0, 0.65, vUv.x);
+          // a shaft: a narrow glowing core in a faint halo
+          float c = 4.0 * vUv.x * (1.0 - vUv.x);
+          float across = mix(soft, pow(c, 6.0) + 0.12 * c, uCore);
           float along = smoothstep(0.0, 0.2, vUv.y);
           // fades only right at the floor, so the light rises off its pools as a haze
           float height = smoothstep(0.15 * uK, 2.5 * uK, vWorld.y);
+          // a shaft is brightest in its last stretch to the floor, thinning out higher up (there it passes close by
+          // the camera, and would veil the table)
+          height *= mix(1.0, smoothstep(24.0 * uK, 7.0 * uK, vWorld.y), uCore);
           float shimmer = 0.7 + 0.3 * noise(vec2(vUv.x * 3.0, vUv.y * 6.0 - uTime * 0.08)) * (0.8 + 0.2 * sin(uTime * 0.7));
           gl_FragColor = vec4(vColor * uStrength * across * along * height * shimmer, 1.0);
         }`,
@@ -512,10 +535,17 @@ export class ArenaSet {
     const n = Math.round(this.cfg.motes * share);
     if (n > 0) {
       const dpos: number[] = [], dseed: number[] = [], dcol: number[] = [];
+      // each mote to an opening in proportion to its weight (the main beams get most of them)
+      const ws = this.cfg.apertures.map((a) => a.weight ?? 1);
+      const total = ws.reduce((x, y) => x + y, 0);
       for (let i = 0; i < n; i++) {
-        const a = this.cfg.apertures[i % this.cfg.apertures.length];
+        let r = Math.random() * total, j = 0;
+        while (j < ws.length - 1 && r > ws[j]) r -= ws[j++];
+        const a = this.cfg.apertures[j];
         const z = a.z0 + Math.random() * (a.z1 - a.z0);
-        const y = a.y0 + Math.random() * (a.y1 - a.y0);
+        // (in a shaft with a core, they gather toward its middle)
+        const spread = 1 - 0.55 * (this.cfg.beamCore ?? 0);
+        const y = (a.y0 + a.y1) / 2 + (Math.random() - 0.5) * spread * (a.y1 - a.y0);
         const t = (0.62 + Math.random() * 0.36) * (z / -a.sun.z);
         const g = toGame(new THREE.Vector3(a.x, y, z).addScaledVector(a.sun, t));
         dpos.push(g.x, g.y, g.z);
