@@ -3797,6 +3797,25 @@ body.in-game .talk.show {
   position: static;
 }
 
+/* Card Bling is a beta: a small pill after its name */
+.menu-bling {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.menu-bling .beta-tag {
+  padding: 1px 6px 0;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 15px;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
 .bling-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

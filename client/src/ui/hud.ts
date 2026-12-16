@@ -542,7 +542,9 @@ export class Hud {
     settingsChip.title = 'Frame rate, effects and graphics detail';
     settingsChip.onclick = () => this.openSettings();
     const blingChip = h('button', 'chip menu-settings menu-bling', 'Card Bling');
-    blingChip.title = 'Printed cards, or 3D cards with a finish and a matching sleeve';
+    // still being built: marked as a beta
+    blingChip.append(h('span', 'beta-tag', 'Beta'));
+    blingChip.title = 'Printed cards, or 3D cards with a finish and a matching sleeve (beta)';
     blingChip.onclick = () => this.openCardBling();
     const chips = h('div', 'menu-chips');
     chips.append(blingChip, settingsChip);
