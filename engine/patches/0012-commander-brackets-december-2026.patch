@@ -130,6 +130,40 @@ index e3c2d9dea6b..225ceb3e797 100644
  Thassa's Oracle
  The One Ring
  The Tabernacle at Pendrell Vale
+diff --git a/forge-gui/res/lists/mass-land-denial.txt b/forge-gui/res/lists/mass-land-denial.txt
+index 0bf0a54b842..28a82ec901b 100644
+--- a/forge-gui/res/lists/mass-land-denial.txt
++++ b/forge-gui/res/lists/mass-land-denial.txt
+@@ -1,5 +1,4 @@
+ Acid Rain
+-Ajani Vengeant
+ Apocalypse
+ Armageddon
+ Avalanche
+@@ -33,14 +32,12 @@ Destructive Flow
+ Devastating Dreams
+ Devastation
+ Dimensional Breach
+-Dovin Baan
+ Drought
+ Earthlink
+ Epicenter
+ Equipoise
+ Fall of the Thran
+ Flashfires
+-Gideon, Champion of Justice
+ Gilt-Leaf Archdruid
+ Glaciers
+ Global Ruin
+@@ -54,8 +51,6 @@ Jokulhaups
+ Keldon Firebombers
+ Kudzu
+ Land Equilibrium
+-Liliana of the Veil
+-Liliana, Dreadhorde General
+ Limited Resources
+ Magus of the Balance
+ Magus of the Moon
 diff --git a/forge-gui/src/main/java/forge/deck/CommanderBracketCalculator.java b/forge-gui/src/main/java/forge/deck/CommanderBracketCalculator.java
 index 6d885553705..406cf3c71b7 100644
 --- a/forge-gui/src/main/java/forge/deck/CommanderBracketCalculator.java

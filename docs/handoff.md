@@ -43,9 +43,14 @@ Where the project stands and how to work on it: read this first when picking the
   player's state carries `bracket` (tag only) for Commander games (`Brackets.seat` in `BridgeMain.launch`).
 - **When Wizards changes the list again** (next check-in March 8, 2027; then June 21, October 4, December 13,
   2027): edit the two list files in `engine/forge`, the thresholds in the calculator if they moved, regenerate
-  patch 0012 (`git -C engine/forge diff -- <its six files> > engine/patches/0012-…`; run it from **bash**, since zsh
+  patch 0012 (`git -C engine/forge diff -- <its seven files> > engine/patches/0012-…`; run it from **bash**, since zsh
   doesn't split a `$FILES` variable), update `Brackets.RULES` (the date shown), rebuild. Check upstream Forge
   first: it may have updated the lists itself, and then 0012 needs reworking rather than re-applying.
+- **Mass land denial list**: 0012 also takes five planeswalkers off Forge's `mass-land-denial.txt` (Liliana of the
+  Veil, Liliana Dreadhorde General, Ajani Vengeant, Dovin Baan, Gideon Champion of Justice). Only their ultimates
+  touch lands, and Wizards' definition is cards that *regularly* destroy, exile or bounce lands, keep them tapped,
+  or change their mana, without replacing them. Since mass land denial means Bracket 5, a stray entry is costly.
+  If Forge's list changes upstream, check it the same way.
 - The EDHREC random-deck buttons show the new bracket names; their URL slugs stay EDHREC's old ones (`edhrec.ts`).
 
 **Forge** updated 2026-12-16 to upstream `da421d4` (from `b6f0116`): Griselbrand and Sylvan Primordial unbanned
