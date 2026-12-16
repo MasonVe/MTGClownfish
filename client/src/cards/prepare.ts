@@ -11,6 +11,8 @@ const STORE = 'results';
 let dbp: Promise<IDBDatabase> | null = null;
 
 function db(): Promise<IDBDatabase> {
+  // kept for good: the browser may otherwise clear this origin's storage to make room
+  if (!dbp) void navigator.storage?.persist?.().catch(() => false);
   dbp ??= new Promise((resolve, reject) => {
     const req = indexedDB.open(DB, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);

@@ -373,6 +373,8 @@ export interface DeckInfo {
   problem?: string;
   /** a Commander deck's bracket */
   bracket?: BracketInfo;
+  /** the deck's cards for preparing their art ahead of a game (Card Bling's 3D cards) */
+  art?: import('./cards/warmup').ArtDeck;
 }
 
 /** One seat's deck when starting a game: a pasted list, or null for a random precon. */

@@ -3,6 +3,7 @@ import type { Bridge } from '../net';
 import { cardArtUrl } from '../scene/textures';
 import { ENVIRONMENTS } from '../scene/environments';
 import { setSetting, settings } from '../settings';
+import { prepareAhead } from '../cards/warmup';
 import { BRACKETS, EdhrecDown, randomDeck, type Bracket, type EdhrecDeck } from './edhrec';
 import { askYes, buildIn, buildOut, closeModal } from './buildin';
 
@@ -285,6 +286,8 @@ export class DeckSetup {
 
       // 'full': the screen builds in (on arrival); 'seats': only the seats rise (the table size changed)
       const render = (anim: 'full' | 'seats' | 'none' = 'none') => {
+        // your deck's art is prepared from now, not when the table loads
+        this.prepareArt(choices[0], format);
         ov.replaceChildren();
         const head = h('div', 'setup-head');
         head.append(h('h2', '', title));
@@ -445,6 +448,7 @@ export class DeckSetup {
   async pickDeck(format: Format, current: string | null): Promise<{ choice: string | null; spec: SeatDeckSpec | null; info: LobbyDeckInfo | null } | undefined> {
     const picked = await this.pick(format, current);
     if (picked === undefined) return undefined;
+    this.prepareArt(picked, format);
     return { choice: picked, spec: this.specForChoice(picked), info: this.infoForChoice(picked) };
   }
 
@@ -480,6 +484,25 @@ export class DeckSetup {
     const spec = this.specForChoice(choice);
     if (spec) await this.gameplanEditor(format, choice, spec);
     return gameplanFor(choice);
+  }
+
+  /** the saved deck whose art is being prepared (its id and when it was saved), so it's asked for once */
+  private preparing = '';
+
+  /**
+   * Card Bling's 3D cards: a saved deck picked for your seat has its art prepared in the background from now (depth
+   * and clean plates, kept for good), so the loading screen needn't hold for it. Precons aren't known until the game.
+   */
+  private prepareArt(choice: SeatChoice, format: Format): void {
+    if (settings.cardStyle !== '3d' || !choice || choice.startsWith(PRECON)) return;
+    const d = savedDecks().find((x) => x.id === choice);
+    if (!d) return;
+    const key = `${d.id}@${d.savedAt}`;
+    if (key === this.preparing) return;
+    this.preparing = key;
+    void this.bridge.validateDeck(d.list, format, d.commanders).then((info) => {
+      if (info.art && this.preparing === key) prepareAhead(info.art);
+    });
   }
 
   private specForChoice(choice: SeatChoice, all = savedDecks()): SeatDeckSpec | null {

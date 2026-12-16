@@ -36,6 +36,16 @@ function rank(c: ArtCard, own: boolean): number {
   return 10 + c.mv * 10 - Math.min(c.n, 4) * 2.5 - (own ? 5 : 0);
 }
 
+/**
+ * Starts preparing a deck's art before any game: as soon as it's pasted or picked for your seat, so by the time the
+ * table loads it's kept already and the loading screen doesn't hold for it. A game's own warm-up takes over from this
+ * one (an art half done carries on: prepare.ts makes each one once).
+ */
+export function prepareAhead(deck: ArtDeck): void {
+  startWarmUp([deck]);
+  if (import.meta.env.DEV) (window as unknown as { __ahead: unknown }).__ahead = { cards: deck.cards.length, status: current?.status };
+}
+
 /** Starts preparing this game's art (from the starting message's decklists). */
 export function startWarmUp(decks: ArtDeck[] | undefined): void {
   if (current) current.stopped = true;

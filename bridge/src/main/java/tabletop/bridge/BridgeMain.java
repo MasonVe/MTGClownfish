@@ -634,7 +634,10 @@ public final class BridgeMain {
         }
         JsonObject out;
         try {
-            out = DeckImport.describe(DeckImport.parse(msg.get("list").getAsString(), commander, chosen), commander);
+            final DeckImport.Result parsed = DeckImport.parse(msg.get("list").getAsString(), commander, chosen);
+            out = DeckImport.describe(parsed, commander);
+            // the deck's art, so Card Bling's 3D cards can have it prepared before the game (depth, clean plates)
+            if (parsed.deck != null) out.add("art", artList(parsed.deck, true));
         } catch (final RuntimeException e) {
             e.printStackTrace();
             out = new JsonObject();
