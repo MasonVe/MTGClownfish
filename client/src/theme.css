@@ -2608,3 +2608,127 @@ textarea {
 .kept-clear {
   align-self: flex-end;
 }
+
+/* ---- Commander brackets: the tag by each player's name, and the paste screen's report ---- */
+.bracket-tag {
+  flex: none;
+  font-weight: 700;
+  color: var(--bracket, var(--text));
+}
+
+.bracket-tag.lvl-1 { --bracket: #9fd8a8; }
+.bracket-tag.lvl-3 { --bracket: var(--gilt-hi); }
+.bracket-tag.lvl-4 { --bracket: #ffb46a; }
+.bracket-tag.lvl-5 { --bracket: #ff8a7a; }
+
+/* in an opponent's medal the name shortens with "…" and the tag always shows */
+.medal .pname:has(.bracket-tag) {
+  display: flex;
+  gap: 3px;
+  justify-content: center;
+  max-width: 88px;
+}
+
+.medal .pname-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bracket-report {
+  --bracket: #9fd8a8;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--bracket) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bracket) 7%, rgba(10, 12, 18, 0.6));
+}
+
+.bracket-report.lvl-3 { --bracket: var(--gilt-hi); }
+.bracket-report.lvl-4 { --bracket: #ffb46a; }
+.bracket-report.lvl-5 { --bracket: #ff8a7a; }
+
+.bracket-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bracket-chip {
+  flex: none;
+  min-width: 44px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  text-align: center;
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 700;
+  color: #111;
+  background: var(--bracket);
+}
+
+.bracket-title {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.bracket-title b {
+  font-family: var(--display);
+  font-size: 15px;
+  color: var(--bracket);
+}
+
+.bracket-title small,
+.br-why {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bracket-reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.bracket-reason.neutral {
+  opacity: 0.75;
+}
+
+.br-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.br-title {
+  font-weight: 700;
+}
+
+.br-needs {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--bracket);
+}
+
+.br-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.br-card {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}

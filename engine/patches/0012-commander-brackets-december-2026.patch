@@ -1,0 +1,322 @@
+diff --git a/forge-gui-desktop/src/test/java/forge/deck/CommanderBracketDataTest.java b/forge-gui-desktop/src/test/java/forge/deck/CommanderBracketDataTest.java
+index cb306342ec8..84e59783923 100644
+--- a/forge-gui-desktop/src/test/java/forge/deck/CommanderBracketDataTest.java
++++ b/forge-gui-desktop/src/test/java/forge/deck/CommanderBracketDataTest.java
+@@ -29,6 +29,7 @@ public class CommanderBracketDataTest {
+ 
+         for (final String filename : List.of(
+                 ForgeConstants.COMMANDER_BRACKET_GAMECHANGERS_FILE,
++                ForgeConstants.COMMANDER_BRACKET_FAST_MANA_FILE,
+                 ForgeConstants.COMMANDER_BRACKET_MASS_LAND_DENIAL_FILE,
+                 ForgeConstants.COMMANDER_BRACKET_EXTRA_TURNS_FILE,
+                 ForgeConstants.COMMANDER_BRACKET_CHAINED_EXTRA_TURNS_FILE)) {
+diff --git a/forge-gui/res/languages/en-US.properties b/forge-gui/res/languages/en-US.properties
+index 24525541530..7aa48ff9b47 100644
+--- a/forge-gui/res/languages/en-US.properties
++++ b/forge-gui/res/languages/en-US.properties
+@@ -3881,16 +3881,20 @@ lblCommanderBracketChainedExtraTurns=Chained Extra Turns
+ lblCommanderBracketTwoCardCombos=2-card Combos
+ lblCommanderBracketLateGame=Late Game
+ lblCommanderBracketEarlyGame=Early Game
+-lblCommanderBracketReasonGameChangersFour=4 or more Game Changers make the deck at least Bracket 4.
++lblCommanderBracketReasonGameChangersFour=4 to 6 Game Changers make the deck at least Bracket 4.
+ lblCommanderBracketReasonGameChangersOne=1 to 3 Game Changers make the deck at least Bracket 3.
+-lblCommanderBracketReasonMassLandDenial=Mass Land Denial makes the deck at least Bracket 4.
+-lblCommanderBracketReasonChainedExtraTurn=Chained Extra Turn cards make the deck at least Bracket 4.
++lblCommanderBracketReasonMassLandDenial=Mass Land Denial makes the deck Bracket 5.
++lblCommanderBracketReasonChainedExtraTurn=Chained Extra Turn cards count as Extra Turn cards.
+ lblCommanderBracketReasonExtraTurnsFour=4 or more Extra Turn cards make the deck at least Bracket 4.
+ lblCommanderBracketReasonExtraTurnsThree=3 or more Extra Turn cards make the deck at least Bracket 3.
+-lblCommanderBracketReasonExtraTurnsTwo=2 Extra Turn cards make the deck at least Bracket 2.
+-lblCommanderBracketReasonExtraTurnsFew=Fewer than 2 Extra Turn cards do not raise the bracket.
+-lblCommanderBracketReasonLateGameCombo=Late Game 2-card combos make the deck at least Bracket 3.
+-lblCommanderBracketReasonEarlyGameCombo=Early Game 2-card combos make the deck at least Bracket 4.
++lblCommanderBracketReasonExtraTurnsTwo=More than one Extra Turn card makes the deck at least Bracket 4.
++lblCommanderBracketReasonExtraTurnsFew=One Extra Turn card does not raise the bracket.
++lblCommanderBracketReasonLateGameCombo=Any 2-card combo makes the deck at least Bracket 4.
++lblCommanderBracketReasonEarlyGameCombo=Any 2-card combo makes the deck at least Bracket 4.
++lblCommanderBracketReasonGameChangersSeven=More than 6 Game Changers make the deck Bracket 5.
++lblCommanderBracketFastMana=Permanent Fast Mana Game Changers
++lblCommanderBracketReasonFastManaOne=Permanent Fast Mana Game Changers make the deck at least Bracket 4 (up to 3).
++lblCommanderBracketReasonFastManaFour=More than 3 Permanent Fast Mana Game Changers make the deck Bracket 5.
+ lblAutoSellVariantsCommander=Auto-sell variants of owned cards in Commander
+ 
+ # Adventure mode localized strings
+diff --git a/forge-gui/res/lists/gamechangers-fast-mana.txt b/forge-gui/res/lists/gamechangers-fast-mana.txt
+new file mode 100644
+index 00000000000..28e6f1c1bec
+--- /dev/null
++++ b/forge-gui/res/lists/gamechangers-fast-mana.txt
+@@ -0,0 +1,14 @@
++# The Game Changers in the Permanent Fast Mana category (Commander Brackets update of December 14, 2026):
++# none are allowed in Bracket 3, and at most three in Bracket 4.
++Ancient Tomb
++Chrome Mox
++Gaea's Cradle
++Gemstone Caverns
++Grim Monolith
++Lion's Eye Diamond
++Mana Vault
++Mishra's Workshop
++Mox Amber
++Mox Diamond
++Mox Opal
++Serra's Sanctum
+diff --git a/forge-gui/res/lists/gamechangers.txt b/forge-gui/res/lists/gamechangers.txt
+index e3c2d9dea6b..225ceb3e797 100644
+--- a/forge-gui/res/lists/gamechangers.txt
++++ b/forge-gui/res/lists/gamechangers.txt
+@@ -1,35 +1,42 @@
++# The Commander Game Changers list, as of the Commander Brackets update of December 14, 2026 (59 cards).
++# Their Permanent Fast Mana category is also listed in gamechangers-fast-mana.txt.
+ Ad Nauseam
+ Ancient Tomb
+ Aura Shards
+-Biorhythm
+ Bolas's Citadel
+ Braids, Cabal Minion
+ Chrome Mox
+-Coalition Victory
+-Consecrated Sphinx
+ Crop Rotation
+ Cyclonic Rift
++Demonic Consultation
+ Demonic Tutor
++Displacer Kitten
+ Drannith Magistrate
+ Enlightened Tutor
++Entomb
+ Farewell
+ Field of the Dead
+ Fierce Guardianship
+ Force of Will
+ Gaea's Cradle
+ Gamble
++Gemstone Caverns
+ Gifts Ungiven
+ Glacial Chasm
+ Grand Arbiter Augustin IV
+ Grim Monolith
++Griselbrand
+ Humility
+ Imperial Seal
+ Intuition
+ Jeska's Will
+ Lion's Eye Diamond
++Mana Drain
+ Mana Vault
+ Mishra's Workshop
++Mox Amber
+ Mox Diamond
++Mox Opal
+ Mystical Tutor
+ Narset, Parter of Veils
+ Natural Order
+@@ -37,14 +44,15 @@ Necropotence
+ Notion Thief
+ Opposition Agent
+ Orcish Bowmasters
+-Panoptic Mirror
+ Rhystic Study
+ Seedborn Muse
+ Serra's Sanctum
+ Smothering Tithe
+ Survival of the Fittest
++Sylvan Primordial
++Tainted Pact
+ Teferi's Protection
+-Tergrid, God of Fright // Tergrid's Lantern
++Tergrid, God of Fright
+ Thassa's Oracle
+ The One Ring
+ The Tabernacle at Pendrell Vale
+diff --git a/forge-gui/src/main/java/forge/deck/CommanderBracketCalculator.java b/forge-gui/src/main/java/forge/deck/CommanderBracketCalculator.java
+index 6d885553705..406cf3c71b7 100644
+--- a/forge-gui/src/main/java/forge/deck/CommanderBracketCalculator.java
++++ b/forge-gui/src/main/java/forge/deck/CommanderBracketCalculator.java
+@@ -15,6 +15,17 @@ import java.util.TreeMap;
+ import java.util.TreeSet;
+ import java.util.Map.Entry;
+ 
++/**
++ * The lowest Commander Bracket a deck's cards allow, by the Commander Brackets update of December 14, 2026:
++ * <ul>
++ * <li>1 Exhibition, 2 Battlecruiser: no Game Changers, no two-card combos, no mass land denial, no more than one
++ * extra-turn card (the two differ only in intent, so a deck that fits both is reported as 1)</li>
++ * <li>3 Clash: up to three Game Changers, none of them Permanent Fast Mana; otherwise as 1 and 2</li>
++ * <li>4 High-Power: up to six Game Changers, at most three of them Permanent Fast Mana; extra turns and two-card
++ * combos allowed; no mass land denial</li>
++ * <li>5 Unlimited: anything</li>
++ * </ul>
++ */
+ public final class CommanderBracketCalculator {
+     private static final String LATE_GAME = "late_game";
+     private static final String EARLY_GAME = "early_game";
+@@ -37,6 +48,7 @@ public final class CommanderBracketCalculator {
+         final Set<String> deckCards = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+         deckCards.addAll(cardNames);
+         final List<String> gamechangers = DATA.findCards(deckCards, DATA.gamechangers);
++        final List<String> fastMana = DATA.findCards(deckCards, DATA.fastMana);
+         final List<String> massLandDenial = DATA.findCards(deckCards, DATA.massLandDenial);
+         final List<String> extraTurns = DATA.findCards(deckCards, DATA.extraTurns);
+         final List<String> chainedExtraTurns = DATA.findCards(deckCards, DATA.chainedExtraTurns);
+@@ -44,35 +56,31 @@ public final class CommanderBracketCalculator {
+         final List<Combo> earlyGameCombos = DATA.findCombos(deckCards, EARLY_GAME);
+ 
+         int bracket = 1;
+-        if (!massLandDenial.isEmpty()) {
+-            bracket = Math.max(bracket, 4);
++        // Bracket 3 allows up to three Game Changers, none of them Permanent Fast Mana
++        if (!gamechangers.isEmpty()) {
++            bracket = Math.max(bracket, 3);
+         }
+-        if (!chainedExtraTurns.isEmpty()) {
++        // Bracket 4: more Game Changers (or fast mana among them), two-card combos, more than one extra turn
++        if (gamechangers.size() >= 4 || !fastMana.isEmpty()) {
+             bracket = Math.max(bracket, 4);
+         }
+-        if (extraTurns.size() >= 4) {
++        if (!lateGameCombos.isEmpty() || !earlyGameCombos.isEmpty()) {
+             bracket = Math.max(bracket, 4);
+         }
+-        else if (extraTurns.size() >= 3) {
+-            bracket = Math.max(bracket, 3);
+-        }
+-        else if (extraTurns.size() >= 2) {
+-            bracket = Math.max(bracket, 2);
+-        }
+-        if (gamechangers.size() >= 4) {
++        // "more than one extra-turn card": one Time Warp is fine; the old chained-extra-turns list only counts as
++        // extra-turn cards now
++        final Set<String> allExtraTurns = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
++        allExtraTurns.addAll(extraTurns);
++        allExtraTurns.addAll(chainedExtraTurns);
++        if (allExtraTurns.size() >= 2) {
+             bracket = Math.max(bracket, 4);
+         }
+-        else if (!gamechangers.isEmpty()) {
+-            bracket = Math.max(bracket, 3);
+-        }
+-        if (!lateGameCombos.isEmpty()) {
+-            bracket = Math.max(bracket, 3);
+-        }
+-        if (!earlyGameCombos.isEmpty()) {
+-            bracket = Math.max(bracket, 4);
++        // Bracket 5 only: mass land denial, more than six Game Changers, more than three of them fast mana
++        if (!massLandDenial.isEmpty() || gamechangers.size() > 6 || fastMana.size() > 3) {
++            bracket = 5;
+         }
+ 
+-        return new Result(bracket, gamechangers, massLandDenial, extraTurns, chainedExtraTurns, lateGameCombos, earlyGameCombos);
++        return new Result(bracket, gamechangers, fastMana, massLandDenial, extraTurns, chainedExtraTurns, lateGameCombos, earlyGameCombos);
+     }
+ 
+     public static int getBracket(final Deck deck) {
+@@ -105,6 +113,7 @@ public final class CommanderBracketCalculator {
+ 
+     private static final class Data {
+         private final Map<String, String> gamechangers = readCardList(ForgeConstants.COMMANDER_BRACKET_GAMECHANGERS_FILE);
++        private final Map<String, String> fastMana = readCardList(ForgeConstants.COMMANDER_BRACKET_FAST_MANA_FILE);
+         private final Map<String, String> massLandDenial = readCardList(ForgeConstants.COMMANDER_BRACKET_MASS_LAND_DENIAL_FILE);
+         private final Map<String, String> extraTurns = readCardList(ForgeConstants.COMMANDER_BRACKET_EXTRA_TURNS_FILE);
+         private final Map<String, String> chainedExtraTurns = readCardList(ForgeConstants.COMMANDER_BRACKET_CHAINED_EXTRA_TURNS_FILE);
+@@ -199,17 +208,19 @@ public final class CommanderBracketCalculator {
+     public static final class Result {
+         private final int bracket;
+         private final List<String> gamechangers;
++        private final List<String> fastMana;
+         private final List<String> massLandDenial;
+         private final List<String> extraTurns;
+         private final List<String> chainedExtraTurns;
+         private final List<Combo> lateGameCombos;
+         private final List<Combo> earlyGameCombos;
+ 
+-        private Result(final int bracket, final List<String> gamechangers, final List<String> massLandDenial,
++        private Result(final int bracket, final List<String> gamechangers, final List<String> fastMana, final List<String> massLandDenial,
+                        final List<String> extraTurns, final List<String> chainedExtraTurns,
+                        final List<Combo> lateGameCombos, final List<Combo> earlyGameCombos) {
+             this.bracket = bracket;
+             this.gamechangers = gamechangers;
++            this.fastMana = fastMana;
+             this.massLandDenial = massLandDenial;
+             this.extraTurns = extraTurns;
+             this.chainedExtraTurns = chainedExtraTurns;
+@@ -218,7 +229,7 @@ public final class CommanderBracketCalculator {
+         }
+ 
+         private static Result empty() {
+-            return new Result(1, Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
++            return new Result(1, Collections.emptyList(), Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
+                     Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
+         }
+ 
+@@ -226,22 +237,52 @@ public final class CommanderBracketCalculator {
+             return bracket;
+         }
+ 
++        public List<String> getGamechangers() {
++            return gamechangers;
++        }
++
++        /** the Game Changers among them in the Permanent Fast Mana category */
++        public List<String> getFastMana() {
++            return fastMana;
++        }
++
++        public List<String> getMassLandDenial() {
++            return massLandDenial;
++        }
++
++        public List<String> getExtraTurns() {
++            return extraTurns;
++        }
++
++        public List<String> getChainedExtraTurns() {
++            return chainedExtraTurns;
++        }
++
++        /** every two-card combo in the deck (any two-card combo is past Bracket 3, early or late) */
++        public List<Combo> getCombos() {
++            final List<Combo> all = new ArrayList<>(earlyGameCombos);
++            all.addAll(lateGameCombos);
++            return all;
++        }
++
+         public String toExplanation() {
+             final StringBuilder sb = new StringBuilder();
+             sb.append(localizer.getMessage("lblCommanderBracketMinimum", bracket)).append("\n\n");
+             appendCards(sb, localizer.getMessage("lblCommanderBracketGameChangers"), gamechangers,
+-                    gamechangers.size() >= 4 ? localizer.getMessage("lblCommanderBracketReasonGameChangersFour")
++                    gamechangers.size() > 6 ? localizer.getMessage("lblCommanderBracketReasonGameChangersSeven")
++                            : gamechangers.size() >= 4 ? localizer.getMessage("lblCommanderBracketReasonGameChangersFour")
+                             : !gamechangers.isEmpty() ? localizer.getMessage("lblCommanderBracketReasonGameChangersOne")
+                             : null);
++            appendCards(sb, localizer.getMessage("lblCommanderBracketFastMana"), fastMana,
++                    fastMana.size() > 3 ? localizer.getMessage("lblCommanderBracketReasonFastManaFour")
++                            : fastMana.isEmpty() ? null : localizer.getMessage("lblCommanderBracketReasonFastManaOne"));
+             appendCards(sb, localizer.getMessage("lblCommanderBracketMassLandDenial"), massLandDenial,
+                     massLandDenial.isEmpty() ? null : localizer.getMessage("lblCommanderBracketReasonMassLandDenial"));
+             appendCards(sb, localizer.getMessage("lblCommanderBracketExtraTurns"), extraTurns,
+-                    extraTurns.size() >= 4 ? localizer.getMessage("lblCommanderBracketReasonExtraTurnsFour")
+-                            : extraTurns.size() >= 3 ? localizer.getMessage("lblCommanderBracketReasonExtraTurnsThree")
+-                            : extraTurns.size() >= 2 ? localizer.getMessage("lblCommanderBracketReasonExtraTurnsTwo")
++                    extraTurns.size() >= 2 ? localizer.getMessage("lblCommanderBracketReasonExtraTurnsTwo")
+                             : extraTurns.isEmpty() ? null : localizer.getMessage("lblCommanderBracketReasonExtraTurnsFew"));
+             appendCards(sb, localizer.getMessage("lblCommanderBracketChainedExtraTurns"), chainedExtraTurns,
+-                    chainedExtraTurns.isEmpty() ? null : localizer.getMessage("lblCommanderBracketReasonChainedExtraTurn"));
++                    null);
+             appendCombos(sb, lateGameCombos, earlyGameCombos);
+             return sb.toString();
+         }
+diff --git a/forge-gui/src/main/java/forge/localinstance/properties/ForgeConstants.java b/forge-gui/src/main/java/forge/localinstance/properties/ForgeConstants.java
+index 8ceb2ae4bcc..170a1260b09 100644
+--- a/forge-gui/src/main/java/forge/localinstance/properties/ForgeConstants.java
++++ b/forge-gui/src/main/java/forge/localinstance/properties/ForgeConstants.java
+@@ -83,6 +83,7 @@ public final class ForgeConstants {
+     public static final String AI_CARD_ROLES_FILE                    = LISTS_DIR + "ai-card-roles.txt";
+     public static final String AI_COMBOS_FILE                        = LISTS_DIR + "ai-combos.txt";
+     public static final String COMMANDER_BRACKET_GAMECHANGERS_FILE   = LISTS_DIR + "gamechangers.txt";
++    public static final String COMMANDER_BRACKET_FAST_MANA_FILE      = LISTS_DIR + "gamechangers-fast-mana.txt";
+     public static final String COMMANDER_BRACKET_MASS_LAND_DENIAL_FILE = LISTS_DIR + "mass-land-denial.txt";
+     public static final String COMMANDER_BRACKET_EXTRA_TURNS_FILE    = LISTS_DIR + "extra-turns.txt";
+     public static final String COMMANDER_BRACKET_CHAINED_EXTRA_TURNS_FILE = LISTS_DIR + "chained-extra-turns.txt";

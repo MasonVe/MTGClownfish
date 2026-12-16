@@ -156,6 +156,14 @@ final class DeckImport {
         if (r.problem != null) {
             o.addProperty("problem", r.problem);
         }
+        // a Commander deck's bracket, and the cards that put it there
+        if (commander && r.deck != null) {
+            try {
+                o.add("bracket", Brackets.describe(r.deck));
+            } catch (final RuntimeException e) {
+                System.err.println("[brackets] " + e);
+            }
+        }
         return o;
     }
 

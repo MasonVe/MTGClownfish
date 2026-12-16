@@ -17,10 +17,11 @@ export type Bracket = 0 | 1 | 2 | 3 | 4 | 5;
 export const BRACKETS: { n: Bracket; name: string; slug: string }[] = [
   { n: 0, name: 'Any', slug: '' },
   { n: 1, name: 'Exhibition', slug: 'exhibition' },
-  { n: 2, name: 'Core', slug: 'core' },
-  { n: 3, name: 'Upgraded', slug: 'upgraded' },
-  { n: 4, name: 'Optimized', slug: 'optimized' },
-  { n: 5, name: 'cEDH', slug: 'cedh' },
+  // the names of the Commander Brackets update of December 14, 2026; the slugs are EDHREC's (still the old names)
+  { n: 2, name: 'Battlecruiser', slug: 'core' },
+  { n: 3, name: 'Clash', slug: 'upgraded' },
+  { n: 4, name: 'High-Power', slug: 'optimized' },
+  { n: 5, name: 'Unlimited', slug: 'cedh' },
 ];
 
 export interface TopCommander {

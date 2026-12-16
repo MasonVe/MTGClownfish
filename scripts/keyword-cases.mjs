@@ -407,7 +407,7 @@ export default function cases(h) {
   });
   test('overload: affects every target instead of one', async () => {
     await setup({ human: L(7, 'Island'), hand: 'Cyclonic Rift', ai: 'Grizzly Bears;Ornithopter;Plains' });
-    choose(/cast|cost|overload|which/i, /overload/i);
+    choose(/cast|cost|ability|overload|which/i, /overload/i);
     await cast('Cyclonic Rift');
     eq(field(aiP()).length, 1, 'AI permanents left (the land)');
   });
@@ -464,47 +464,47 @@ export default function cases(h) {
   });
   test('evoke: cast cheap, sacrificed on entering', async () => {
     await setup({ human: L(3, 'Island'), hand: 'Mulldrifter', library: L(6, 'Island') });
-    choose(/cast|cost|evoke|which/i, /evoke/i);
+    choose(/cast|cost|ability|evoke|which/i, /evoke/i);
     await cast('Mulldrifter');
     expect(find('Mulldrifter', { zone: 'Graveyard' }), 'Mulldrifter sacrificed'); eq(hand().length, 2, 'cards drawn');
   });
   test('dash: haste, back to hand at end of turn', async () => {
     await setup({ human: L(3), hand: 'Goblin Heelcutter' });
-    choose(/cast|cost|dash|which/i, /dash/i);
+    choose(/cast|cost|ability|dash|which/i, /dash/i);
     await cast('Goblin Heelcutter');
     await attack(['Goblin Heelcutter']);
     eq(lifeAI(), 17, 'AI life');
   });
   test('blitz: haste, sacrificed at end of turn', async () => {
     await setup({ human: L(4, 'Swamp'), hand: 'Tenacious Underdog' });
-    choose(/cast|cost|blitz|which/i, /blitz/i);
+    choose(/cast|cost|ability|blitz|which/i, /blitz/i);
     await cast('Tenacious Underdog');
     const u = on('Tenacious Underdog');
     expect(u && kw(u, 'Haste'), 'Underdog has haste');
   });
   test('bestow: an Aura on a creature', async () => {
     await setup({ human: 'Grizzly Bears;' + L(5, 'Forest'), hand: 'Boon Satyr' });
-    choose(/cast|cost|bestow|which/i, /bestow/i);
+    choose(/cast|cost|ability|bestow|which/i, /bestow/i);
     await cast('Boon Satyr', { targets: [on('Grizzly Bears').id] });
     eq(on('Grizzly Bears').power, 6, 'Bears power');
   });
   test('mutate: merges onto a creature', async () => {
     await setup({ human: 'Grizzly Bears;' + L(3, 'Forest'), hand: 'Gemrazer' });
-    choose(/cast|cost|mutate|which/i, /mutate/i);
+    choose(/cast|cost|ability|mutate|which/i, /mutate/i);
     await cast('Gemrazer', { targets: [on('Grizzly Bears').id] });
     const top = field().filter((c) => c.creature);
     eq(top.length, 1, 'one merged creature'); eq(top[0].power, 4, 'merged power');
   });
   test('emerge: sacrifice a creature to cast it cheaper', async () => {
     await setup({ human: 'Craw Wurm;' + L(2, 'Island'), hand: 'Wretched Gryff', library: L(5, 'Island') });
-    choose(/cast|cost|emerge|which/i, /emerge/i);
+    choose(/cast|cost|ability|emerge|which/i, /emerge/i);
     await cast('Wretched Gryff'); // Auto pays what's left after the sacrifice
     expect(on('Wretched Gryff'), 'Gryff on the battlefield'); expect(!on('Craw Wurm'), 'Craw Wurm sacrificed');
   });
   test('spectacle: cheaper after an opponent lost life', async () => {
     await setup({ human: 'Raging Goblin;Mountain', hand: 'Skewer the Critics' });
     await attack(['Raging Goblin']);
-    choose(/cast|cost|spectacle|which/i, /spectacle/i);
+    choose(/cast|cost|ability|spectacle|which/i, /spectacle/i);
     await cast('Skewer the Critics', { targets: [AI()] });
     eq(lifeAI(), 16, 'AI life');
   });
@@ -817,7 +817,7 @@ export default function cases(h) {
   });
   test('impending: cast for its impending cost, not a creature, with time counters', async () => {
     await setup({ human: L(4, 'Plains'), hand: 'Overlord of the Mistmoors' });
-    choose(/cast|cost|impending|which/i, /impending/i);
+    choose(/cast|cost|ability|impending|which/i, /impending/i);
     await cast('Overlord of the Mistmoors');
     const o = on('Overlord of the Mistmoors');
     expect(o && !o.creature, 'Overlord is not a creature'); eq(counter(o, 'TIME'), 4, 'time counters');
