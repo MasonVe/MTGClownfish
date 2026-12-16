@@ -1,8 +1,76 @@
 # MTGClownfish handoff notes
 
 Where the project stands and how to work on it: read this first when picking the project back up. Last updated
-2026-11-18, evening (branch `online-play`, 33 commits ahead of `main`, nothing pushed). Next session: more VFX,
-plus sound effect and music upgrades (see "Starting points for the next session").
+2026-12-16. Two branches matter now: `main` (everything except the card builder) and `rebuilt-cards` (Card Bling, the
+3D cards; `main` merged into it, never the other way until the user says so). The user's app is built from
+`rebuilt-cards`. Read "State on 2026-12-16" first; the older sections below it are history and still-true reference.
+
+## State on 2026-12-16 (read first)
+
+**Branches and builds**
+- Commit straight to `main` for anything not about the card builder: no feature branches, no PRs, no pushing unless
+  asked. The one exception is `rebuilt-cards`, where Card Bling lives "until we're ready to bring it in": don't
+  merge it into `main` or open a PR until the user says so.
+- `main` is merged into `rebuilt-cards` before each app build (the user chose that on 2026-12-16), so one Apple
+  Silicon app carries both. Merge again after new `main` work and before the next build. For a small change on
+  `rebuilt-cards` while `main` has uncommitted work, use a worktree (`git worktree add <dir> rebuilt-cards`, link
+  `client/node_modules` into it to typecheck) instead of switching branches.
+- "Rebuild" = `scripts/build-engine.sh` if the bridge or Forge changed (the jar in `bridge/target` must be built from
+  the branch being packaged: it holds branch-only bridge code), then `scripts/package.sh mac-apple-silicon` from
+  `rebuilt-cards`. The user runs the app from `dist/MTGClownfish-mac-apple-silicon/`, and packaging deletes that
+  folder: check it isn't running first (`pgrep -fl MTGClownfish.app`, nothing on port 7780), and ask them to quit
+  it if it is.
+- Test bridges always on their own port (`-Dbridge.port=7791`, client `?bridge=7791`), never 7777 (the user's
+  app). Electron from `desktop/node_modules/.bin/electron` with a small script (`loadURL`, `executeJavaScript`,
+  `capturePage`) drives the real client headlessly when the Chrome extension isn't connected; see "Testing recipes".
+
+**Commander brackets** (on `main`, 6404b8d): the rules of the Commander Brackets update of **December 14, 2026**.
+- Paste a Commander list on the setup screen and its bracket shows under it (`decks.ts` `bracketReport`), with the
+  cards behind it: Game Changers, permanent fast mana among them, two-card combos, mass land denial, extra-turn
+  cards, each with the bracket it calls for and why. At the table each name carries its tag: "Quill (B3)" on the
+  seat buttons and medals, "You (Player · B4)" on your own panel (`hud.ts` `bracketTag`, `main.ts`
+  `refreshViewBar`). AIs too. Only the tag goes to the table, never the cards behind it (an opponent's deck is
+  hidden information until played; same principle as the art decklists, which never go to another person).
+- Brackets 1 and 2 allow the same cards (they differ only in intent), so a deck within them reads **"B1–2"**: the
+  user's choice. B3 Clash: up to 3 Game Changers, none Permanent Fast Mana, no two-card combos. B4 High-Power: up to
+  6 Game Changers, at most 3 fast mana, combos and extra turns allowed, no mass land denial. B5 Unlimited (old 4
+  and 5 merged): anything. More than one extra-turn card is B4+ (one Time Warp is fine; Forge's old
+  "chained extra turns" list now only counts as extra-turn cards).
+- Where it lives: Forge's own `CommanderBracketCalculator` and its lists (`forge-gui/res/lists/gamechangers.txt`,
+  new `gamechangers-fast-mana.txt`, plus Forge's own combo, mass land denial and extra-turn lists) brought to
+  December's rules by **`engine/patches/0012-commander-brackets-december-2026.patch`**. The bridge's
+  `Brackets.java` turns the result into JSON: `validateDeck` answers with `bracket` (full reasons), and each
+  player's state carries `bracket` (tag only) for Commander games (`Brackets.seat` in `BridgeMain.launch`).
+- **When Wizards changes the list again** (next check-in March 8, 2027; then June 21, October 4, December 13,
+  2027): edit the two list files in `engine/forge`, the thresholds in the calculator if they moved, regenerate
+  patch 0012 (`git -C engine/forge diff -- <its six files> > engine/patches/0012-…`; run it from **bash**, since zsh
+  doesn't split a `$FILES` variable), update `Brackets.RULES` (the date shown), rebuild. Check upstream Forge
+  first: it may have updated the lists itself, and then 0012 needs reworking rather than re-applying.
+- The EDHREC random-deck buttons show the new bracket names; their URL slugs stay EDHREC's old ones (`edhrec.ts`).
+
+**Forge** updated 2026-12-16 to upstream `da421d4` (from `b6f0116`): Griselbrand and Sylvan Primordial unbanned
+(Dec 14), 162 commits of AI and rules fixes. Patch `0005` (keyword-only tricks) was dropped because upstream does
+the same now; `0003`'s preview card is The Noble Serpent (its real name); `0006` re-made for moved code. Forge now
+asks "Choose an ability" for alternative costs (Dash, Evoke, Bestow…); the keyword tests answer it. All **142**
+keyword tests passed after the update.
+
+**Card Bling / rebuilt cards** (`rebuilt-cards` only; see also the memory note `card-builder-branch`):
+- Start-screen chip "Card Bling" (with a BETA pill): Printed (Scryfall images, the default) or 3D cards rebuilt
+  from card data (`client/src/rebuilt/`), with a finish, a frame style and matching sleeves. Only your own cards
+  wear it. Unsupported layouts (split, flip, battle, tokens) stay printed.
+- Art preparation (`client/src/cards/`): each art's depth (Depth Anything V2) and clean plate (subject painted out,
+  ~1 s each) are kept for good in IndexedDB (`rebuilt-cards` database; storage asked to persist). Since e85b12d a
+  saved deck picked or pasted for your seat starts preparing on the setup screen (`DeckSetup.prepareArt` →
+  `prepareAhead`; the deck check returns the deck's `art` list), so the loading screen (30 s cap) rarely holds.
+  Measured: a new 28-art deck ready 23 s after saving, then a 0.12 s hold; a deck seen before 1–2 s. Random
+  precons can't be prepared ahead. Dev hooks: `window.__lastHold`, `window.__ahead`.
+- Fixed this session on that branch: cost symbols were all the letter fallback (the HTTP cache held copies the
+  CORS fetch refused: `rebuilt/scryfall.js` retries with `cache: 'reload'`); cards played from the hand kept their
+  hover tilt and sank into the table, and flights could dip a corner under the mat (`cardMesh.ts` flat outside the
+  hand; `table.ts` `keepAbove`).
+- **Only on `rebuilt-cards`, though not card-builder work:** the ⌘/Ctrl radial menu was turned off there
+  (`main.ts`, 6d24c9b: the user asked for it gone; `ui/radial.ts` kept, the mana wheel uses its look), and the
+  `keepAbove` landing fix. `main` still opens the radial menu; port both if `main` is ever built on its own.
 
 ## What it is
 
@@ -27,7 +95,7 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
 | Build Forge + bridge (also applies `engine/patches/*.patch`) | `scripts/build-engine.sh` |
 | Dev: bridge + Vite client in the browser | `scripts/play.sh` (bridge on ws 7777, client on 5173) |
 | Headless full game | `node scripts/smoke-test.mjs commander 4` (needs a running bridge on 7777) |
-| Keyword suite (~125 cases, ~20 min) | `node scripts/keyword-test.mjs 7791 [name regex]` (a `-Dbridge.dev=true` bridge on its own port) |
+| Keyword suite (142 cases, ~15 min: run it in the background) | `node scripts/keyword-test.mjs 7791 [name regex]` (a `-Dbridge.dev=true` bridge on its own port) |
 | Desktop packages (zips into `dist/`) | `scripts/package.sh` for all three; `scripts/package.sh mac-apple-silicon` (or `mac-intel`, `windows`) for some. Must run on an Apple Silicon Mac |
 | Client type check / build | `cd client && npx tsc --noEmit && npx vite build` |
 
@@ -38,7 +106,10 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   setup (Dragon Whelp: "EndOfTurn not found in ApiType").
 - **Updating Forge.** `git -C engine/forge fetch && git -C engine/forge merge --ff-only origin/master` (it's a
   shallow clone; `rev-list --count` is meaningless, count by date instead), then `scripts/build-engine.sh`, the
-  smoke test and the dev-mode checks below. Last updated to `b6f0116` (2026-12-01).
+  smoke test and the dev-mode checks below. Or set `engine/FORGE_REV` to the new commit and run
+  `build-engine.sh`, which takes the patches off, checks out, re-applies them and stops on any that no longer
+  apply (check each hunk: `git apply --include=<file> --check`, then `--reverse --check` to see if upstream already
+  has it). Last updated to `da421d4` (2026-12-16).
 - **Engine patches** (`engine/patches/`): applied in order by `build-engine.sh`, once per checkout. A patch that
   no longer applies stops the build. Current patches:
   - `0001-total-mana-symbols-exile-cost.patch`: exile costs with "N or more mana symbols of a colour among the
@@ -47,8 +118,8 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   - `0002-baron-helmut-zemo-copies-this-activation.patch`: card script, `Defined$ ExiledCards` (only this
     activation's exiled cards, as they are in exile; `Exiled` is the pre-move LKI and gets dropped by PlayEffect,
     `ExiledWith` is every card ever exiled with Zemo).
-  - `0003`–`0006`: Nauctis previews, the AI threat judge (removal/counter priorities), keyword-only tricks need a
-    reason, Equipment stays put (see each patch's header comments).
+  - `0003`, `0004`, `0006`: Nauctis previews (The Noble Serpent), the AI threat judge (removal/counter
+    priorities), Equipment stays put. (`0005`, keyword-only tricks, was dropped on 2026-12-16: upstream has it.)
   - `0007-convoke-shows-what-can-tap.patch`: the convoke/improvise/waterbend prompt names the creatures or
     artifacts it can tap (and those tapped so far) in its Selection, so the table lights them up; it named none.
   - `0008-auto-pays-emerge-and-offering.patch`: Auto (and so the client's auto-pay) pays what an emerge or offering
@@ -62,6 +133,10 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
     real game. Also caps tokens at `TokenEffectBase.MAX_TOKENS_PER_PLAYER` (500) per player, logged when it cuts
     (the real resolution stalled too, and the table can't draw thousands), and keeps 31+ doublers from overflowing
     int to zero. Tests: `RunawayEffectTest` (Forge) and the keyword suite's "token cap" case.
+  - `0010-ai-opponent-threat-and-expert-profile.patch`, `0011-mana-pool-says-what-it-pays-for.patch`: see their
+    headers.
+  - `0012-commander-brackets-december-2026.patch`: Forge's bracket calculator and Game Changers list brought to the
+    Commander Brackets update of 2026-12-14 (see "State on 2026-12-16").
   Prefer fixing in the bridge when possible; patch Forge only for bugs the bridge can't reach from outside.
 - **Interface size** (`client/src/uiScale.ts`): the HUD is laid out in CSS pixels tuned at the desktop window's
   default 1600×1000, while the 3D table fills any window. In the desktop app the page zoom (Electron `webFrame`,
@@ -235,6 +310,15 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   - Capture the game socket by wrapping `WebSocket.prototype.send` in `Page.addScriptToEvaluateOnNewDocument`;
     then `devState` and actions can be sent from the page, and its messages read.
   - Dialog option cards are `.choice-cards .thumb` buttons; prompts' buttons are found by their text.
+- **Real client in Electron (no Chrome extension needed).** A ~20-line `main.js` run with
+  `desktop/node_modules/.bin/electron`: a hidden `BrowserWindow` loads the dev client
+  (`npx vite --port 5199 --strictPort` in `client/`, then `http://localhost:5199/?bridge=7791`), steps go through
+  `webContents.executeJavaScript` (click buttons by their text, fill `.paste-area` and dispatch `input`), and
+  `webContents.capturePage()` takes screenshots. Its profile (`~/Library/Application Support/Electron`) persists
+  between runs, which is what timing a second, cached game needs. In dev builds `await import('/src/…')` reaches
+  live modules. A bridge started with `-Dclient.dir=<app>/Contents/Resources/game/client -Dclient.port=7792` serves
+  the packaged client, as the app does. Clear `localStorage` (keep `mtgclownfish.settings`) between runs, or saved
+  decks change what the setup screen shows.
 - **A bridge driver over HTTP** (one node process holding the socket, taking `?send=`/`?card=`/`?ok`/`?req=`
   queries and printing the prompt, selectable cards and zones) made long scripted scenarios easy to step. Use
   `curl -g`, or curl treats `[0]` in a URL as a pattern and sends nothing.
@@ -247,7 +331,8 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
 ## Conventions
 
 - **Commits:** one long, plain-English paragraph saying what changed for the player and why, ending with the
-  `Co-Authored-By` line. Commit only when asked, on `online-play`, and never push without being asked.
+  `Co-Authored-By` line. Commit straight to `main` (card-builder work to `rebuilt-cards`), and never push
+  without being asked.
   `New Design Reference/` and `client/public/clownfishlog.png` stay untracked.
 - **YAGNI:** make the smallest change that does the job, verify it in a real run (screenshots, scenario
   scripts), and report what was and wasn't verified.
@@ -399,8 +484,10 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   descriptions) read a bit small. The Settings hints went to 14px; the user hasn't decided on the rest.
 - **Upstream Forge AI:** its look-ahead (`FlatMonteCarloPicker`) logs "rollout failed … using the heuristic
   choice" now and then (seen with Nalia de'Arnise). It falls back safely; report upstream if it becomes frequent.
-- **Commander bans:** the next announcement is expected 2026-11-30. Forge's `formats/Casual/Commander.txt`
-  matched upstream as of 2026-11-18.
+- **Commander bans and brackets:** up to date with the 2026-12-14 announcements (Forge `da421d4` and patch 0012).
+  Next Commander check-in: 2027-03-08.
+- **Parked: Tabletalk voices.** The user asked to be reminded to come back to giving Tabletalk players spoken
+  voices (plan made 2026-12-02; reminded again 2026-12-16).
 - **Design hook:** it flags an "overused font" when Inter appears. Inter is gone now, so it shouldn't fire.
 - **Your own panel's commander art** still opens the zoom on hover (useful once the commander is on the
   battlefield); the user may want it to match the in-place hover of the command-zone card.
