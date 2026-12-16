@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/simulation/ActivationGuard.java b/forge-ai/src/main/java/forge/ai/simulation/ActivationGuard.java
-index 78dc752b4b0..0e637193cf2 100644
+index ce972fe3c3f..500343d9f26 100644
 --- a/forge-ai/src/main/java/forge/ai/simulation/ActivationGuard.java
 +++ b/forge-ai/src/main/java/forge/ai/simulation/ActivationGuard.java
 @@ -11,6 +11,8 @@ import java.util.Set;
@@ -21,8 +21,8 @@ index 78dc752b4b0..0e637193cf2 100644
          if (declinedByAristocratLogic(ai, sa)) {
              return "aristocrat-declines";
          }
-@@ -1203,6 +1208,36 @@ public final class ActivationGuard {
-         return null;
+@@ -1230,6 +1235,36 @@ public final class ActivationGuard {
+                 && forge.ai.RunawayLoop.exceededEquipByCard(ai, node, FREE_EQUIP_ACTIVATIONS);
      }
  
 +    /**

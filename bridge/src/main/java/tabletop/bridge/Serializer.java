@@ -107,6 +107,9 @@ public final class Serializer {
         o.addProperty("name", p.getName());
         o.addProperty("ai", p.isAI());
         o.addProperty("life", p.getLife());
+        // their deck's Commander bracket (the tag only: the cards behind it are theirs to reveal)
+        final JsonObject bracket = Brackets.of(p.getName());
+        if (bracket != null) o.add("bracket", bracket);
         // facts read from the live game (not its view) are worked out on the game thread only: reading them
         // elsewhere races the engine (with several people at the table, views update while it runs)
         if (onGameThread()) {

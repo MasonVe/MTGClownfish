@@ -232,6 +232,7 @@ public final class BridgeMain {
         Serializer.resetLive();
         Printings.reset();
         AiSkill.reset();
+        Brackets.reset();
 
         final List<RegisteredPlayer> players = new ArrayList<>();
         final java.util.Map<RegisteredPlayer, forge.gui.interfaces.IGuiGame> guis = new java.util.LinkedHashMap<>();
@@ -258,6 +259,8 @@ public final class BridgeMain {
             // the printings a pasted list names (Moxfield's set, number and foil), shown however Forge plays them
             if (spec != null && spec.has("list") && spec.get("list").isJsonPrimitive()) Printings.seat(seat.name(), spec.get("list").getAsString());
             else if (spec != null && spec.has("plainList") && spec.get("plainList").isJsonPrimitive()) Printings.seat(seat.name(), spec.get("plainList").getAsString());
+            // everyone at a Commander table sees each player's bracket by their name
+            if (commander) Brackets.seat(seat.name(), deck);
             final RegisteredPlayer rp = commander ? RegisteredPlayer.forCommander(deck) : new RegisteredPlayer(deck);
             if (seat.human() != null) {
                 rp.setPlayer(new BridgeHumanPlayer(seat.name(), seat.human()));

@@ -22,13 +22,13 @@ index f639d4075d2..af94091b1f2 100644
  SVar:TrigReturn:DB$ ChangeZone | Defined$ DelayTriggerRememberedLKI | Origin$ Exile | Destination$ Battlefield | Tapped$ True
  SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True
  DeckHas:Ability$Token|Sacrifice & Type$Blood
-diff --git a/forge-gui/res/cardsfolder/upcoming/the_ignoble_serpent.txt b/forge-gui/res/cardsfolder/upcoming/the_ignoble_serpent.txt
+diff --git a/forge-gui/res/cardsfolder/upcoming/the_noble_serpent.txt b/forge-gui/res/cardsfolder/upcoming/the_noble_serpent.txt
 new file mode 100644
-index 00000000000..8cdac196a5b
+index 00000000000..93530522116
 --- /dev/null
-+++ b/forge-gui/res/cardsfolder/upcoming/the_ignoble_serpent.txt
++++ b/forge-gui/res/cardsfolder/upcoming/the_noble_serpent.txt
 @@ -0,0 +1,12 @@
-+Name:The Ignoble Serpent
++Name:The Noble Serpent
 +ManaCost:5 B G U
 +Types:Legendary Creature Serpent Noble
 +PT:7/9
@@ -39,15 +39,4 @@ index 00000000000..8cdac196a5b
 +SVar:TrigReturn:DB$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.Kraken+YouOwn,Creature.Leviathan+YouOwn,Creature.Octopus+YouOwn,Creature.Serpent+YouOwn,Creature.Whale+YouOwn | TgtPrompt$ Select target sea monster creature card in your graveyard
 +DeckHints:Type$Kraken|Leviathan|Octopus|Serpent|Whale
 +DeckHas:Ability$Mill|Graveyard
-+Oracle:At the beginning of your first upkeep, if The Ignoble Serpent is in your command zone, mill four cards.\nAt the beginning of your end step, return target sea monster creature card from your graveyard to the battlefield. (Krakens, Leviathans, Octopuses, Serpents, and Whales are sea monsters.)
-diff --git a/forge-gui/res/editions/Nauctis The Sunken Realm Commander.txt b/forge-gui/res/editions/Nauctis The Sunken Realm Commander.txt
-index 4f07972c5d4..7f46ae2cae8 100644
---- a/forge-gui/res/editions/Nauctis The Sunken Realm Commander.txt	
-+++ b/forge-gui/res/editions/Nauctis The Sunken Realm Commander.txt	
-@@ -6,5 +6,6 @@ Type=Commander
- ScryfallCode=NAC
- 
- [cards]
-+6 M The Ignoble Serpent @John Tedrick
- 345 M Crucible of Worlds @Chris Seaman
- 365 M Crucible of Worlds @Allen Panakal
++Oracle:At the beginning of your first upkeep, if The Noble Serpent is in your command zone, mill four cards.\nAt the beginning of your end step, return target sea monster creature card from your graveyard to the battlefield. (Krakens, Leviathans, Octopuses, Serpents, and Whales are sea monsters.)

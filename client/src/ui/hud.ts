@@ -1,4 +1,4 @@
-import { autoYieldKey, type AutoDecisions, type CardState, type ChoiceOption, type GameState, type PlayerState, type Prompt, type RequestMsg, type ResolvingSource, type Selection } from '../protocol';
+import { autoYieldKey, type AutoDecisions, type BracketTag, type CardState, type ChoiceOption, type GameState, type PlayerState, type Prompt, type RequestMsg, type ResolvingSource, type Selection } from '../protocol';
 import { DEFAULT_SETTINGS, onSettings, setSetting, type Settings } from '../settings';
 import { cardArtUrl, cardImageUrl, cardZoomUrl } from '../scene/textures';
 import { STEPS, fullControl, onStops, resetStops, setFullControl, setStop, stopsNow } from '../stops';
@@ -1829,10 +1829,17 @@ export class Hud {
       const medal = h('div', 'medal');
       medal.append(h('div', 'life'));
       body.append(h('div', 'counts'), medal, h('div', 'counts counts-r'));
-      plate.append(info, body, h('div', 'pname you-title', `${p.name === 'You' ? 'You' : p.name} (Player)`));
+      const you = h('div', 'pname you-title', `${p.name === 'You' ? 'You' : p.name} (Player`);
+      if (p.bracket) you.append(' · ', bracketTag(p.bracket, true));
+      you.append(')');
+      plate.append(info, body, you);
     } else {
       const medal = h('div', 'medal');
-      medal.append(h('div', 'pname', p.name), h('div', 'life'));
+      const pname = h('div', 'pname');
+      // their deck's Commander bracket, by their name: "Quill (B3)" (a long name gives way, the tag doesn't)
+      pname.append(h('span', 'pname-text', p.name));
+      if (p.bracket) pname.append(bracketTag(p.bracket, false));
+      medal.append(pname, h('div', 'life'));
       plate.append(medal, info);
     }
     plate.onclick = () => this.handlers.player(p.id);
@@ -3073,4 +3080,16 @@ function effectText(raw: string, name: string): string {
 /** A commander's name without its title: the front face's name up to its comma ("Zur the Enchanter" stays whole). */
 export function shortCommanderName(full: string): string {
   return full.split(' // ')[0].split(',')[0].trim();
+}
+
+/**
+ * A player's Commander bracket by their name: "(B3)" (bare, inside "You (Player · B3)"). The title says what it means;
+ * the cards behind it stay the player's own business until they're played.
+ */
+function bracketTag(b: BracketTag, bare: boolean): HTMLSpanElement {
+  const tag = h('span', `bracket-tag lvl-${b.level}`, bare ? b.label : `(${b.label})`);
+  tag.title = b.level <= 2
+    ? 'Commander bracket 1 or 2 (Exhibition or Battlecruiser), checked from the deck list: no Game Changers, two-card combos or mass land denial'
+    : `Commander bracket ${b.level} (${b.name}), checked from the deck list`;
+  return tag;
 }

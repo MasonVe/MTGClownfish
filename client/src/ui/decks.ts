@@ -1,4 +1,4 @@
-import type { DeckInfo, GameplanInfo, LobbyDeckInfo, PreconInfo, SeatDeckSpec } from '../protocol';
+import type { BracketInfo, DeckInfo, GameplanInfo, LobbyDeckInfo, PreconInfo, SeatDeckSpec } from '../protocol';
 import type { Bridge } from '../net';
 import { cardArtUrl } from '../scene/textures';
 import { ENVIRONMENTS } from '../scene/environments';
@@ -1192,6 +1192,7 @@ export class DeckSetup {
     }
     for (const w of info.warnings.filter((w) => !/moved from/i.test(w))) el.append(h('div', 'paste-note', w));
     if (info.problem) el.append(h('div', 'paste-note', `Not format-legal (${info.problem}), but it can still be played.`));
+    if (info.bracket) el.append(bracketReport(info.bracket));
   }
 
   private showCommanderPick(el: HTMLElement, info: DeckInfo, chosen: string[], onPick: (names: string[]) => void): void {
@@ -1213,4 +1214,35 @@ export class DeckSetup {
     el.append(sel);
     if (sel.value) el.append(sel2);
   }
+}
+
+/**
+ * A Commander deck's bracket on the paste screen: the tag the table will see by your name, and the cards that put
+ * the deck there (Game Changers, permanent fast mana, two-card combos, mass land denial, extra turns).
+ */
+function bracketReport(b: BracketInfo): HTMLElement {
+  const el = h('div', `bracket-report lvl-${b.level}`);
+  const head = h('div', 'bracket-head');
+  const title = h('div', 'bracket-title');
+  title.append(h('b', '', b.level <= 2 ? 'Bracket 1 or 2' : `Bracket ${b.level} · ${b.name}`), h('small', '', `Commander Brackets of ${b.rules}`));
+  head.append(h('span', 'bracket-chip', b.label), title);
+  el.append(head);
+  const raising = b.reasons.filter((r) => r.bracket > 0).sort((x, y) => y.bracket - x.bracket);
+  const list = h('div', 'bracket-reasons');
+  for (const r of [...raising, ...b.reasons.filter((r) => r.bracket === 0)]) {
+    const row = h('div', `bracket-reason${r.bracket === 0 ? ' neutral' : ''}`);
+    const top = h('div', 'br-top');
+    top.append(h('span', 'br-title', r.title));
+    if (r.bracket > 0) top.append(h('span', 'br-needs', `B${r.bracket}+`));
+    const cards = h('div', 'br-cards');
+    for (const c of r.cards) cards.append(h('span', 'br-card', c));
+    row.append(top, h('div', 'br-why', r.why), cards);
+    list.append(row);
+  }
+  if (!raising.length) {
+    list.append(h('div', 'br-why',
+      'No Game Changers, two-card combos or mass land denial, and no more than one extra-turn card. Brackets 1 (Exhibition) and 2 (Battlecruiser) allow the same cards: which it is comes down to what the deck sets out to do.'));
+  }
+  el.append(list);
+  return el;
 }

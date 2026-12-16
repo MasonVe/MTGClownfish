@@ -1205,7 +1205,8 @@ function openPile(pid: number | null, zone: 'Graveyard' | 'Exile'): void {
 // ---- camera views (multiplayer) ----
 function refreshViewBar(): void {
   if (!director.multiplayer || !table.state) return hud.viewBar(null, viewHandlers);
-  const names = new Map(table.state.players.map((p) => [p.id, p.name]));
+  // each name with its deck's Commander bracket, e.g. "Quill (B3)"
+  const names = new Map(table.state.players.map((p) => [p.id, p.bracket ? `${p.name} (${p.bracket.label})` : p.name]));
   const showing = director.isShowing('table') ? 'table' : director.seats.find((f) => director.isShowing(f.playerId))?.playerId ?? null;
   hud.viewBar({ seats: director.seats.map((f) => ({ id: f.playerId, name: names.get(f.playerId) ?? '?', local: f.local })), showing, auto: director.auto }, viewHandlers);
 }

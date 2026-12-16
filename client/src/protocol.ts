@@ -84,6 +84,8 @@ export interface PlayerState {
   id: number;
   name: string;
   ai: boolean;
+  /** their deck's Commander bracket (Commander games only; the cards behind it aren't shown) */
+  bracket?: BracketTag;
   life: number;
   /** mana they could make right now: untapped sources (net of activation costs) plus floating mana */
   manaAvailable?: number;
@@ -322,6 +324,34 @@ export interface RequestMsg {
   source?: ResolvingSource | null;
 }
 
+/**
+ * A Commander deck's bracket as everyone at the table sees it: B3, B4, B5, or B1–2 (Exhibition and Battlecruiser
+ * allow the same cards; they differ only in what the deck means to do).
+ */
+export interface BracketTag {
+  /** 1 (for 1 or 2) to 5 */
+  level: number;
+  /** "B1–2", "B3", "B4", "B5" */
+  label: string;
+  /** "Exhibition or Battlecruiser", "Clash", "High-Power", "Unlimited" */
+  name: string;
+}
+
+/** What put a deck in its bracket: the bracket it calls for (0: it doesn't raise it), why, and the cards or combos. */
+export interface BracketReason {
+  bracket: number;
+  title: string;
+  why: string;
+  cards: string[];
+}
+
+/** A pasted Commander deck's bracket, for its owner: the tag, the rules it was checked against, and the reasons. */
+export interface BracketInfo extends BracketTag {
+  /** the date of the Commander Brackets update the check follows, e.g. "December 14, 2026" */
+  rules: string;
+  reasons: BracketReason[];
+}
+
 /** The engine's reading of a pasted deck list. */
 export interface DeckInfo {
   type: 'deckInfo';
@@ -341,6 +371,8 @@ export interface DeckInfo {
   candidates: string[];
   /** why the deck isn't format-legal (it can still be played) */
   problem?: string;
+  /** a Commander deck's bracket */
+  bracket?: BracketInfo;
 }
 
 /** One seat's deck when starting a game: a pasted list, or null for a random precon. */
