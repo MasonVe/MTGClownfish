@@ -188,15 +188,16 @@ const OPP_HAND = { distance: 30, baseY: 9.9, radius: 40, fitAngle: 22, maxDelta:
  * them are turned away from the viewer.
  */
 export const STACK_FAN = {
-  /** the top card's centre */
-  anchor: new THREE.Vector3(9.7, 1.2, -24),
+  /** the top card's centre (at most: it moves left to stay clear of the prompt's buttons) */
+  anchor: new THREE.Vector3(8.5, 0.55, -24),
   maxDelta: THREE.MathUtils.degToRad(5),
   total: THREE.MathUtils.degToRad(20),
   maxShown: 10,
-  scale: 1,
+  /** twice a battlefield card's size: the stack is read from here */
+  scale: 2,
   /** how far the older cards are turned away */
   turn: THREE.MathUtils.degToRad(-35),
-  /** the older cards' hinge: this far left of the top card's bottom middle, and this far behind it */
+  /** the older cards' hinge: this far left of the top card's bottom middle, and this far behind it (at scale 1) */
   lead: 0.6,
   back: 0.85,
   /** each older card a little behind the one before, along the way they all face */
@@ -211,18 +212,21 @@ export function isAbilityItem(item: StackItem): boolean {
 }
 
 /** Where each item on the stack sits in the fan (by stack item id); items with nothing to show are left out. */
-export function stackFanLayout(stack: StackItem[], docked = false): Map<number, Placement> {
+export function stackFanLayout(stack: StackItem[], docked = false, right = Infinity): Map<number, Placement> {
   const out = new Map<number, Placement>();
   const items = stack.filter((it) => isAbilityItem(it) || it.source != null);
   const shown = Math.min(items.length, STACK_FAN.maxShown);
   const delta = shown > 1 ? Math.min(STACK_FAN.maxDelta, STACK_FAN.total / (shown - 1)) : 0;
-  const { anchor, scale } = STACK_FAN;
+  const { scale } = STACK_FAN;
   const h = CARD_H * scale;
+  // the top card's right edge stays left of `right` (the prompt's column of buttons, wherever the window puts it)
+  const anchor = STACK_FAN.anchor.clone();
+  anchor.x = Math.min(anchor.x, right - (CARD_W * scale) / 2 - 0.2);
   const shift = docked ? STACK_FAN.dockShift : 0;
   // every older card turns the same way, so they all lie in parallel planes: each sits a little further back along
   // that facing, so none cuts through another
   const facing = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), STACK_FAN.turn);
-  const hinge = new THREE.Vector3(anchor.x + shift - STACK_FAN.lead, anchor.y - h / 2, anchor.z - STACK_FAN.back);
+  const hinge = new THREE.Vector3(anchor.x + shift - STACK_FAN.lead * scale, anchor.y - h / 2, anchor.z - STACK_FAN.back * scale);
   items.forEach((item, i) => {
     // past the tenth, older cards wait under the oldest shown
     const d = Math.min(i, shown - 1);
@@ -450,7 +454,7 @@ export function computeLayout(
   localId: number,
   /** liftedHand: hand cards picked in a choice (mulligan bottom, discard), raised out of the fan */
   /** fanAround: a battlefield card the pointer is on; the pile it's in fans out into a row of cards to pick from */
-  opts: { hoveredHand: number | null; handOrder: number[]; liftedHand?: Set<number>; hoveredCommand?: number | null; fanAround?: number | null; stackDocked?: boolean },
+  opts: { hoveredHand: number | null; handOrder: number[]; liftedHand?: Set<number>; hoveredCommand?: number | null; fanAround?: number | null; stackDocked?: boolean; stackRight?: number },
 ): Map<number, Placement> {
   const out = new Map<number, Placement>();
   const cards = state.cards;
@@ -628,7 +632,7 @@ export function computeLayout(
   }
 
   // ---- stack: a fan at the right of the screen; a spell is its own card (abilities get theirs from the Table) ----
-  const fan = stackFanLayout(state.stack, opts.stackDocked);
+  const fan = stackFanLayout(state.stack, opts.stackDocked, opts.stackRight);
   for (const item of state.stack) {
     const p = fan.get(item.id);
     if (p && !isAbilityItem(item)) out.set(item.source!, p);
