@@ -3,7 +3,7 @@ import gsap from 'gsap';
 import type { CardState, GameEvent, GameState, Prompt, Ref, Selection, StackItem, UpdateMsg, ZoneName } from '../protocol';
 import { CARD_H, CARD_W, CardObject, type Highlight } from '../scene/cardMesh';
 import { AbilityCard, abilityItemOf } from '../scene/abilityCard';
-import { attachmentHasBadge, avatarAnchor, computeLayout, isAbilityItem, STACK_FAN, stackFanLayout, DUEL_CIRCLE, libraryAnchor, libraryHeight, matCentres, matIdentities, nearestHandSlot, seatAt, seatFrames, seatRotation, seatsFor, seating, tableMats, type Placement, stackKey } from '../scene/layout';
+import { attachmentHasBadge, avatarAnchor, computeLayout, isAbilityItem, STACK_FAN, stackFanLayout, type StackFrame, DUEL_CIRCLE, libraryAnchor, libraryHeight, matCentres, matIdentities, nearestHandSlot, seatAt, seatFrames, seatRotation, seatsFor, seating, tableMats, type Placement, stackKey } from '../scene/layout';
 import { Arrows, colorFor, floatText, Fx, type LinkMark } from '../scene/fx';
 import { CommandAura } from '../scene/commandAura';
 import { tickStatus, type StatusContext } from '../scene/cardStatus';
@@ -66,8 +66,13 @@ function strikeTiming(power: number): { strike: number; ret: number } {
   return { strike: 1 / 1.5, ret: 1 / 0.5 / 2 };
 }
 
-/** The prompt's column of buttons at the bottom right, with its margins, in CSS pixels from the window's right edge. */
-const STACK_PROMPT_COLUMN = 250;
+/**
+ * The stack's top card in the window: its right edge this many CSS pixels in from the window's right edge, its top
+ * edge this far down (a fraction of the height: just under the badges along the top, so the card's bottom stays above
+ * the prompt at the bottom right).
+ */
+const STACK_EDGE_PX = 24;
+const STACK_TOP = 0.205;
 
 interface Snapshot {
   zone: ZoneName | null;
@@ -185,7 +190,7 @@ export class Table {
   private readonly zoneMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 
   constructor(private readonly stage: Stage) {
-    // the stack's fan keeps clear of the prompt's buttons, which stay the same size as the window changes
+    // the stack's fan is placed against the window's edge, in pixels
     window.addEventListener('resize', () => this.relayout(0));
     this.fx = new Fx(stage);
     this.spotlight = new Spotlight(stage);
@@ -711,14 +716,11 @@ export class Table {
     this.placeAbilityCards(Math.max(duration, 0.3));
   }
 
-  /**
-   * How far right the stack's fan may reach, in the camera's units at its depth: up to the prompt's column of buttons
-   * at the bottom right (its width in CSS pixels, from the window's right edge), so they never cover its top card.
-   */
-  private stackRight(): number {
+  /** Where the stack's top card goes for this window (see STACK_EDGE_PX, STACK_TOP), in the camera's units at its depth. */
+  private stackFrame(): StackFrame {
     const cam = this.stage.camera;
-    const halfW = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * -STACK_FAN.anchor.z * cam.aspect;
-    return (1 - (2 * STACK_PROMPT_COLUMN) / window.innerWidth) * halfW;
+    const halfH = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * -STACK_FAN.anchor.z;
+    return { right: (1 - (2 * STACK_EDGE_PX) / window.innerWidth) * halfH * cam.aspect, top: (1 - 2 * STACK_TOP) * halfH };
   }
 
   /** The whole Stack list opened or closed in the panel: the fan moves aside for it, or comes back. */
@@ -741,7 +743,7 @@ export class Table {
     const picks = [...this.selection.cards, ...this.selection.targets.map((t) => t?.card).filter((x): x is number => x != null)];
     if (picks.length === 0 || state.stack.length === 0) return false;
     if (picks.some((id) => state.cards[id]?.zone === 'Stack')) return false;
-    const fan = stackFanLayout(state.stack, false, this.stackRight());
+    const fan = stackFanLayout(state.stack, false, this.stackFrame());
     if (fan.size === 0) return false;
     // the fan's extent on screen, from its cards' corners
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -777,7 +779,7 @@ export class Table {
       this.abilityCards.set(item.id, card);
       const rig = this.stage.cameraRig;
       rig.add(card.root);
-      const p = stackFanLayout(state.stack, this.stackDocked, this.stackRight()).get(item.id);
+      const p = stackFanLayout(state.stack, this.stackDocked, this.stackFrame()).get(item.id);
       if (!p) continue;
       // from its source on the table, if we can see it; else it grows in place
       const src = item.source != null ? this.cards.get(item.source) : undefined;
@@ -805,7 +807,7 @@ export class Table {
   /** Each ability card to its place in the fan. */
   private placeAbilityCards(duration: number): void {
     if (!this.state) return;
-    const fan = stackFanLayout(this.state.stack, this.stackDocked, this.stackRight());
+    const fan = stackFanLayout(this.state.stack, this.stackDocked, this.stackFrame());
     const d = duration / this.timeScale;
     for (const [id, card] of this.abilityCards) {
       const p = fan.get(id);
@@ -829,14 +831,13 @@ export class Table {
     return this.state.stack.find((x) => x.source === pickId && !isAbilityItem(x))?.id ?? null;
   }
 
-  /** Where the top edge of the fan's top card is on screen, for the caption over it (null when there's none in view). */
-  stackTopScreen(): { x: number; y: number } | null {
+  /** Whether the stack's fan is showing its top card (not moved aside, not empty, the card not still on its way). */
+  stackFanShown(): boolean {
     const top = this.state?.stack[0];
-    if (!top || this.stackDocked) return null;
+    if (!top || this.stackDocked) return false;
     const root = isAbilityItem(top) ? this.abilityCards.get(top.id)?.root : top.source != null ? this.cards.get(top.source)?.root : undefined;
-    if (!root?.visible || root.parent !== this.stage.cameraRig) return null;
-    if (!isAbilityItem(top) && (this.flying.has(top.source!) || this.cards.get(top.source!)?.state.zone !== 'Stack')) return null;
-    return this.toScreen(root.localToWorld(new THREE.Vector3(0, CARD_H / 2, 0)));
+    if (!root?.visible || root.parent !== this.stage.cameraRig) return false;
+    return isAbilityItem(top) || (!this.flying.has(top.source!) && this.cards.get(top.source!)?.state.zone === 'Stack');
   }
 
   /** The stack item an ability card stands for, from the id picking reports for it (null for anything else). */
@@ -2197,10 +2198,10 @@ export class Table {
 
   // ---- highlights & arrows ------------------------------------------------------------------------
 
-  private layoutOpts(): { hoveredHand: number | null; handOrder: number[]; liftedHand: Set<number>; hoveredCommand: number | null; fanAround: number | null; stackDocked: boolean; stackRight: number } {
+  private layoutOpts(): { hoveredHand: number | null; handOrder: number[]; liftedHand: Set<number>; hoveredCommand: number | null; fanAround: number | null; stackDocked: boolean; stackFrame: StackFrame } {
     const picked = new Set(this.selection.chosen.map((r) => r?.card).filter((x): x is number => x != null));
     const fan = this.fanAround != null && this.state?.cards[this.fanAround]?.zone === 'Battlefield' ? this.fanAround : null;
-    return { hoveredHand: this.hoveredHand, handOrder: this.handOrder, liftedHand: picked, hoveredCommand: this.hoveredCommand, fanAround: fan, stackDocked: this.stackDocked, stackRight: this.stackRight() };
+    return { hoveredHand: this.hoveredHand, handOrder: this.handOrder, liftedHand: picked, hoveredCommand: this.hoveredCommand, fanAround: fan, stackDocked: this.stackDocked, stackFrame: this.stackFrame() };
   }
 
   /**

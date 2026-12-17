@@ -1174,7 +1174,7 @@ stage.onTick(() => {
   }
   hud.updatePlayers(table.shownState() ?? s, table.localId, screen, table.targetablePlayers(), table.currentDefender());
   hud.placeYou(table.localId, handTopFromBottom());
-  hud.placeStackCap(table.stackTopScreen());
+  hud.setStackFanShown(table.stackFanShown());
   // the "Playable from exile" label rides on the band's left end
   const strip = inGame ? exileStripAnchor(table.shownState() ?? s, table.localId) : null;
   if (strip) {

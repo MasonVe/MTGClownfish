@@ -273,17 +273,17 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   older items fan out to its left behind it from one shared hinge at their bottom middle (0.6 left of the top card's
   bottom middle, 0.85 behind it), like a hand of cards: each swings its top 5° further left (20° in all), all turned
   35° away, each 0.05 further back along their common facing so none cuts through another; 10 shown. Cards are twice
-  a battlefield card's size (`STACK_FAN.scale` 2), and the top card's right edge stays left of the prompt's column of
-  buttons (`STACK_PROMPT_COLUMN`, 250 CSS px from the right edge, worked out per window: `Table.stackRight`, relaid out
-  on resize), so on narrow windows the fan sits further over the board. A spell is its own card (it flies
+  a battlefield card's size (`STACK_FAN.scale` 2). The top card stands against the right edge (24 CSS px in) with its
+  top just under the badges along the top (20.5% down): `Table.stackFrame`, worked out per window and relaid out on
+  resize. At that size the prompt box at the bottom right covers the top card's lower right corner (open question
+  for the user: move the prompt text aside, accept it, or shrink to ~1.7x). A spell is its own card (it flies
   in and stays; one that arrives unseen grows in place, `Table.intoStackFan`). An ability or trigger gets a card of its
   own (`scene/abilityCard.ts`, drawn on a canvas: source's name and art, kind, text), coming out of its source when
   that's in sight; picking reports it as a negative id (`abilityPickId`), which `Input` doesn't click and `main.ts`'s
   hover turns into the source's zoom plus the ability's text. Hovering any card in the fan shows its targets.
-  - Over the top card: whose it is and what kind, and "Always pass" for an ability (`Hud.stackCap`, placed each frame
-    from `Table.stackTopScreen`).
-  - The panel is a tab (top 18%, right) until opened (S or a click) to the whole list; while the list is open the fan
-    moves off the right edge (`Table.setStackListOpen`). It also moves aside on its own while a battlefield card you're
+  - No caption or labels on the fan (the user didn't want them). The panel is a tab (top 18%, right) only while the fan
+    isn't showing (`Hud.setStackFanShown` from `Table.stackFanShown`: it would sit on the top card); S opens the whole
+    list (with the "Always pass" chips) either way. While the list is open the fan moves off the right edge (`Table.setStackListOpen`). It also moves aside on its own while a battlefield card you're
     asked to pick lies under it (`Table.fanCoversPick`), never when a stack card itself can be picked.
   - Tethers and effects start on the table under the item's card in the fan (`inStackFan`, `stackArrowEnd`,
     `effectOrigin`), else at the panel or its tab (`hud.stackAnchor`), as when the fan is aside.

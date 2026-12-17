@@ -2845,43 +2845,7 @@ textarea {
   font-size: 13px;
 }
 
-/* over the top card of the stack's fan: whose it is and what kind, and "Always pass" for an ability */
-.stack-cap-float {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 7;
+/* while the stack's fan shows, the tab at the edge (where its top card stands) steps away; S opens the whole list */
+.stack-panel.min.fan-shown {
   display: none;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 6px;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-.stack-cap-float.show.placed {
-  display: flex;
-}
-
-.stack-cap-who {
-  padding: 2px 10px;
-  border-radius: 10px;
-  background: rgba(12, 12, 20, 0.82);
-  border: 1px solid rgba(160, 100, 255, 0.6);
-  color: #f1e6cc;
-  font-family: var(--display);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.stack-cap-who.seat-0 { border-color: rgba(232, 92, 72, 0.85); }
-.stack-cap-who.seat-1 { border-color: rgba(96, 200, 120, 0.85); }
-.stack-cap-who.seat-2 { border-color: rgba(90, 160, 240, 0.85); }
-.stack-cap-who.seat-3 { border-color: rgba(178, 120, 250, 0.85); }
-
-.stack-cap-float .stack-yield {
-  position: static;
-  transform: none;
-  opacity: 1;
-  pointer-events: auto;
 }

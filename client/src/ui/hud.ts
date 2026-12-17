@@ -213,8 +213,6 @@ export class Hud {
   private readonly promptText = h('div', 'prompt-text');
   private readonly promptSource = h('div', 'prompt-source');
   private readonly stackPanel = h('div', 'stack-panel');
-  /** Over the top card of the stack's fan: whose it is and what kind, and "Always pass" for an ability */
-  private readonly stackCap = h('div', 'stack-cap-float');
   /** the whole list was open in the panel when last drawn (the Table moves the fan aside for it) */
   private stackListShown = false;
   private stackKey = '';
@@ -330,7 +328,7 @@ export class Hud {
     onStops(() => this.showStops());
     this.showStops();
     this.zoom.append(this.zoomImg, this.zoomText, this.zoomStats);
-    this.root.append(this.promptBox, this.stackPanel, this.stackCap, phaseWrap, this.zoom, this.toasts, this.status);
+    this.root.append(this.promptBox, this.stackPanel, phaseWrap, this.zoom, this.toasts, this.status);
     this.okBtn.onclick = () => this.handlers.ok();
     this.cancelBtn.onclick = () => (this.clearing ? this.handlers.clearBlocks() : this.handlers.cancel());
 
@@ -1340,7 +1338,6 @@ export class Hud {
     this.stackPanel.classList.toggle('min', this.stackMin);
     // one item: its text wraps under the card instead of stretching the panel (theme.css)
     this.stackPanel.classList.toggle('single', items.length === 1);
-    this.fillStackCap(state, localId);
     const listOpen = !!state && items.length > 0 && !this.stackMin;
     if (listOpen !== this.stackListShown) {
       this.stackListShown = listOpen;
@@ -1437,36 +1434,9 @@ export class Hud {
   /** Told when the whole Stack list opens or closes in the panel (the table's fan moves aside for it). */
   onStackList: ((open: boolean) => void) | null = null;
 
-  /** The caption over the fan's top card: whose it is, what kind, and "Always pass" when it's an ability. */
-  private fillStackCap(state: GameState | null, localId: number): void {
-    const cap = this.stackCap;
-    cap.replaceChildren();
-    const item = state?.stack[0];
-    cap.classList.toggle('show', !!item);
-    if (!state || !item) return;
-    const kind = item.trigger ? 'Trigger' : item.ability ? 'Ability' : 'Spell';
-    const who = item.controller === localId ? 'Yours' : state.players.find((p) => p.id === item.controller)?.name ?? '';
-    const seat = state.players.findIndex((p) => p.id === item.controller);
-    const at = state.players.findIndex((p) => p.id === localId);
-    const label = h('span', `stack-cap-who seat-${seat < 0 || at < 0 ? 0 : (seat - at + state.players.length) % state.players.length}`, who ? `${who} · ${kind}` : kind);
-    cap.append(label);
-    if (item.yieldKey && this.autoDecisions?.enabled !== false) {
-      const on = this.yieldsTo(item.yieldKey);
-      const name = item.source != null ? state.cards[item.source]?.name ?? 'this' : 'this';
-      const chip = h('button', `stack-yield${on ? ' on' : ''}`, on ? '✓ Passing' : 'Always pass');
-      chip.title = on ? `You pass automatically on ${name}'s ability. Click to stop.` : `Always pass when ${name}'s ability is on the Stack (change it in Settings)`;
-      chip.setAttribute('aria-label', chip.title);
-      chip.onclick = () => this.handlers.autoYield(item.yieldKey!, !on);
-      cap.append(chip);
-    }
-  }
-
-  /** Where the fan's top card's top edge is on screen (null: no fan to show it over, moved aside or empty). */
-  placeStackCap(at: { x: number; y: number } | null): void {
-    const cap = this.stackCap;
-    const show = !!at && cap.classList.contains('show') && this.stackMin;
-    cap.classList.toggle('placed', show);
-    if (show) cap.style.transform = `translate(${Math.round(at!.x)}px, ${Math.round(at!.y)}px) translate(-50%, -100%)`;
+  /** The stack's fan is showing on the table: the tab at the edge steps away (S still opens the whole list). */
+  setStackFanShown(on: boolean): void {
+    this.stackPanel.classList.toggle('fan-shown', on);
   }
 
   /** Told which Stack item the pointer is over (null when it leaves), so the table can show its targets. */
