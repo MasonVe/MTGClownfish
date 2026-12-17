@@ -47,6 +47,11 @@ final class Brackets {
         }
     }
 
+    /** A deck's tag alone ({level, label, name}), without the cards behind it. */
+    static JsonObject tagOf(final Deck deck) {
+        return tag(CommanderBracketCalculator.calculate(deck).getBracket());
+    }
+
     /** The player's tag for the table ({level, label, name}), or null (not a Commander game). */
     static JsonObject of(final String player) {
         return seats.get(player);

@@ -411,6 +411,8 @@ export interface PreconInfo {
   commanders: string[];
   colors: string[];
   face?: { name: string; set: string; cn: string };
+  /** Commander precons only */
+  bracket?: BracketTag;
 }
 
 export type ServerMsg =

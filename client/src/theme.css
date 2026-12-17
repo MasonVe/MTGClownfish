@@ -2718,3 +2718,127 @@ textarea {
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
+
+/* ---- the deck picker: ways to a deck, the bracket filter, pages ---- */
+.picker-tools {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.picker-tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--gold-dim);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.picker-tool:hover {
+  border-color: var(--gilt-hi);
+}
+
+.picker-tool.current {
+  border-style: solid;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), 0 0 18px rgba(214, 178, 94, 0.35);
+}
+
+.pt-icon {
+  color: var(--gold);
+  font-size: 18px;
+}
+
+@media (max-width: 700px) {
+  .picker-tools {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.picker-filter {
+  align-self: center;
+  flex: none;
+}
+
+.picker-filter small {
+  margin-left: 6px;
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.picker-filter button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.deck-picker .picker-empty {
+  grid-column: 1 / -1;
+  padding: 24px;
+  text-align: center;
+}
+
+.deck-tile.blank {
+  visibility: hidden;
+}
+
+.picker-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.picker-pager[hidden] {
+  display: none;
+}
+
+.picker-pager button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.deck-art {
+  position: relative;
+}
+
+.deck-bracket {
+  --bracket: #9fd8a8;
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-family: var(--display);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #111;
+  background: var(--bracket);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.deck-bracket.lvl-3 { --bracket: var(--gilt-hi); }
+.deck-bracket.lvl-4 { --bracket: #ffb46a; }
+.deck-bracket.lvl-5 { --bracket: #ff8a7a; }
+
+.picker-pager .sub-btn {
+  --btn-h: 32px;
+  height: 32px;
+  min-width: 0;
+  padding: 0 14px;
+  font-size: 13px;
+}

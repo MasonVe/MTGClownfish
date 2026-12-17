@@ -591,7 +591,17 @@ public final class BridgeMain {
             decks = new JsonArray();
             for (final DeckProxy p : precons(commander)) {
                 try {
-                    decks.add(DeckImport.summary(p.getDeck()));
+                    final Deck deck = p.getDeck();
+                    final JsonObject summary = DeckImport.summary(deck);
+                    // the picker's badge; a precon whose bracket can't be worked out is still listed
+                    if (commander) {
+                        try {
+                            summary.add("bracket", Brackets.tagOf(deck));
+                        } catch (final RuntimeException e) {
+                            System.err.println("[brackets] " + p.getName() + ": " + e);
+                        }
+                    }
+                    decks.add(summary);
                 } catch (final RuntimeException e) {
                     System.err.println("[bridge] precon " + p.getName() + ": " + e.getMessage());
                 }

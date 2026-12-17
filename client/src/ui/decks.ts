@@ -1,4 +1,4 @@
-import type { BracketInfo, DeckInfo, GameplanInfo, LobbyDeckInfo, PreconInfo, SeatDeckSpec } from '../protocol';
+import type { BracketInfo, BracketTag, DeckInfo, GameplanInfo, LobbyDeckInfo, PreconInfo, SeatDeckSpec } from '../protocol';
 import type { Bridge } from '../net';
 import { cardArtUrl } from '../scene/textures';
 import { ENVIRONMENTS } from '../scene/environments';
@@ -260,6 +260,30 @@ function setArt(el: HTMLElement, face: SavedDeck['face'] | undefined): void {
   void cardArtUrl({ id: -1, owner: null, controller: null, zone: null, tapped: false, visible: true, name: face.name, set: face.set, cn: face.cn }).then((url) => {
     if (url) el.style.backgroundImage = `url("${url}")`;
   });
+}
+
+/** saved decks' brackets, worked out by the engine once a run (a deck saved again is checked again) */
+const deckBrackets = new Map<string, BracketTag | null>();
+const bracketKey = (d: SavedDeck) => `${d.id}@${d.savedAt}`;
+
+/** how many decks the picker shows at once (three across, four down) */
+const PAGE = 12;
+
+/** the bracket filter's choices: brackets 1 and 2 allow the same cards, so they're one */
+const LEVELS = [
+  { level: 2, label: 'B1–2' },
+  { level: 3, label: 'B3' },
+  { level: 4, label: 'B4' },
+  { level: 5, label: 'B5' },
+];
+const levelOf = (b: BracketTag) => Math.max(2, b.level);
+
+/** The bracket's small badge, on the corner of a deck tile's art. */
+function badge(tile: HTMLElement, b: BracketTag | null | undefined): void {
+  if (!b) return;
+  const el = h('span', `deck-bracket lvl-${b.level}`, b.label);
+  el.title = b.level <= 2 ? 'Bracket 1 or 2' : `Bracket ${b.level} · ${b.name}`;
+  tile.querySelector('.deck-art')?.append(el);
 }
 
 const SEAT_HUES = [8, 120, 200, 285];
@@ -784,96 +808,192 @@ export class DeckSetup {
   /** Deck picker for one seat: undefined = cancelled, null = random precon, else a saved deck id. */
   private pick(format: Format, current: SeatChoice): Promise<SeatChoice | undefined> {
     return new Promise((resolve) => {
+      const commander = format === 'commander';
       const modal = h('div', 'modal deck-modal');
       const box = h('div', 'modal-panel deck-picker');
+      let closed = false;
       const done = (v: SeatChoice | undefined) => {
+        closed = true;
         closeModal(modal);
         resolve(v);
       };
       modal.onclick = (e) => {
         if (e.target === modal) done(undefined);
       };
-      const render = (): (Element | null)[] => {
-        box.replaceChildren();
-        box.append(h('div', 'modal-title', 'Choose a deck'));
-        const grid = h('div', 'deck-grid');
-        const random = this.deckTile(undefined, format);
-        random.classList.toggle('current', current === null);
-        random.onclick = () => done(null);
-        grid.append(random);
-        for (const d of savedDecks().filter((x) => x.format === format)) {
-          const wrap = h('div', 'deck-cell');
-          const tile = this.deckTile(d, format);
-          tile.classList.toggle('current', current === d.id);
-          tile.onclick = () => done(d.id);
-          const edit = h('button', 'deck-x', '✎');
-          edit.title = 'Edit list';
-          edit.onclick = async (e) => {
-            e.stopPropagation();
-            const saved = await this.paste(format, d);
-            if (saved) done(saved.id);
-            else render();
-          };
-          const del = h('button', 'deck-x del', '×');
-          del.title = 'Delete deck';
-          del.onclick = async (e) => {
-            e.stopPropagation();
-            if (!(await askYes(this.root, `Delete “${d.name}”?`, 'The saved list is removed from this device.', 'Delete'))) return;
-            deleteDeck(d.id);
-            if (current === d.id) current = null;
-            void render();
-          };
-          wrap.append(tile, edit, del);
-          grid.append(wrap);
-        }
-        if (current?.startsWith(PRECON)) {
-          const chosen = this.choiceTile(current, format);
-          chosen.classList.add('current');
-          chosen.onclick = () => done(current);
-          grid.append(chosen);
-        }
-        const browse = h('button', 'deck-tile add');
-        browse.append(h('div', 'deck-art plus', '♛'), h('div', 'deck-body', format === 'commander' ? 'Choose a commander precon…' : 'Choose a precon…'));
-        browse.onclick = async () => {
-          modal.style.visibility = 'hidden';
-          const p = await this.browsePrecons(format);
-          modal.style.visibility = '';
-          if (p) {
-            rememberPrecon(p);
-            done(PRECON + p.name);
-          }
-        };
-        grid.append(browse);
-        if (format === 'commander') {
-          const pull = h('button', 'deck-tile add');
-          pull.append(h('div', 'deck-art plus', '⚄'), h('div', 'deck-body', 'Random deck from EDHREC…'));
-          pull.onclick = async () => {
-            modal.style.visibility = 'hidden';
-            const saved = await this.pullEdhrec();
-            modal.style.visibility = '';
-            if (saved) done(saved.id);
-          };
-          grid.append(pull);
-        }
-        const add = h('button', 'deck-tile add');
-        add.append(h('div', 'deck-art plus', '+'), h('div', 'deck-body', 'Paste a deck list…'));
-        add.onclick = async () => {
-          const saved = await this.paste(format);
-          if (saved) done(saved.id);
-        };
-        grid.append(add);
-        box.append(grid);
-        const actions = h('div', 'modal-buttons');
-        const cancel = h('button', 'sub-btn', 'Cancel');
-        cancel.onclick = () => done(undefined);
-        actions.append(cancel);
-        box.append(actions);
-        return [box.firstElementChild, ...grid.children, actions];
+      // another screen over the picker: it steps out of sight, and back if that one is cancelled
+      const behind = async <T>(open: () => Promise<T>): Promise<T> => {
+        modal.style.visibility = 'hidden';
+        const result = await open();
+        modal.style.visibility = '';
+        return result;
       };
-      // the decks deal in one after another on arrival (not on the re-renders after an edit or delete)
-      buildIn(render(), 0.1, 0.04);
+
+      // ---- the other ways to a deck, apart from the saved ones ----
+      const tools = h('div', 'picker-tools');
+      const tool = (icon: string, label: string, onClick: () => void) => {
+        const b = h('button', 'picker-tool');
+        b.append(h('span', 'pt-icon', icon), h('span', '', label));
+        b.onclick = onClick;
+        tools.append(b);
+        return b;
+      };
+      const random = tool('?', 'Random precon', () => done(null));
+      random.classList.toggle('current', current === null);
+      tool('♛', commander ? 'Commander precons…' : 'Precons…', async () => {
+        const p = await behind(() => this.browsePrecons(format));
+        if (!p) return;
+        rememberPrecon(p);
+        done(PRECON + p.name);
+      });
+      if (commander) {
+        tool('⚄', 'Random from EDHREC…', async () => {
+          const saved = await behind(() => this.pullEdhrec());
+          if (saved) done(saved.id);
+        });
+      }
+      tool('+', 'Paste a list…', async () => {
+        const saved = await this.paste(format);
+        if (saved) done(saved.id);
+      });
+
+      // ---- the saved decks, filtered by bracket and a page at a time ----
+      const filters = h('div', 'seg picker-filter');
+      const grid = h('div', 'deck-grid');
+      const pager = h('div', 'picker-pager');
+      let filter = 0; // a bracket level from LEVELS; 0 = all
+      let page = -1; // -1: the page with the seat's current deck
+      let checking = false;
+
+      /** every deck to list: the seat's precon (if it has one), then the saved decks */
+      const entries = () => {
+        const list: { id: string; bracket: BracketTag | null | undefined; make: () => HTMLElement }[] = [];
+        if (current?.startsWith(PRECON)) {
+          const id = current;
+          const bracket = preconInfo(id.slice(PRECON.length))?.bracket;
+          list.push({
+            id,
+            bracket,
+            make: () => {
+              const tile = this.choiceTile(id, format);
+              tile.onclick = () => done(id);
+              badge(tile, bracket);
+              tile.classList.add('current');
+              return tile;
+            },
+          });
+        }
+        for (const d of savedDecks().filter((x) => x.format === format)) {
+          const bracket = deckBrackets.get(bracketKey(d));
+          list.push({
+            id: d.id,
+            bracket,
+            make: () => {
+              const wrap = h('div', 'deck-cell');
+              const tile = this.deckTile(d, format);
+              tile.classList.toggle('current', current === d.id);
+              tile.onclick = () => done(d.id);
+              badge(tile, bracket);
+              const edit = h('button', 'deck-x', '✎');
+              edit.title = 'Edit list';
+              edit.onclick = async (e) => {
+                e.stopPropagation();
+                const saved = await this.paste(format, d);
+                if (saved) done(saved.id);
+              };
+              const del = h('button', 'deck-x del', '×');
+              del.title = 'Delete deck';
+              del.onclick = async (e) => {
+                e.stopPropagation();
+                if (!(await askYes(this.root, `Delete “${d.name}”?`, 'The saved list is removed from this device.', 'Delete'))) return;
+                deleteDeck(d.id);
+                if (current === d.id) current = null;
+                random.classList.toggle('current', current === null);
+                update();
+              };
+              wrap.append(tile, edit, del);
+              return wrap;
+            },
+          });
+        }
+        return list;
+      };
+
+      const update = () => {
+        const all = entries();
+        if (commander) {
+          filters.replaceChildren();
+          for (const f of [{ level: 0, label: 'All' }, ...LEVELS]) {
+            const n = f.level ? all.filter((x) => x.bracket && levelOf(x.bracket) === f.level).length : all.length;
+            const b = h('button', filter === f.level ? 'on' : '', f.label);
+            b.append(h('small', '', String(n)));
+            b.disabled = f.level !== 0 && n === 0 && filter !== f.level;
+            b.setAttribute('aria-pressed', String(filter === f.level));
+            b.onclick = () => {
+              filter = f.level;
+              page = 0;
+              update();
+            };
+            filters.append(b);
+          }
+        }
+        const hits = filter ? all.filter((x) => x.bracket && levelOf(x.bracket) === filter) : all;
+        const pages = Math.max(1, Math.ceil(hits.length / PAGE));
+        if (page < 0) page = Math.floor(Math.max(0, hits.findIndex((x) => x.id === current)) / PAGE);
+        page = Math.min(page, pages - 1);
+        grid.replaceChildren(...hits.slice(page * PAGE, (page + 1) * PAGE).map((x) => x.make()));
+        if (!hits.length) {
+          grid.append(h('div', 'paste-note picker-empty', checking ? 'Checking brackets…' : filter ? 'No saved deck in that bracket.' : 'No saved decks yet: paste a list, or pick a precon.'));
+        }
+        // a short last page keeps the dialog's height, so the pager doesn't move under the pointer
+        for (let i = grid.children.length; pages > 1 && i < PAGE; i++) {
+          const blank = h('div', 'deck-tile blank');
+          blank.append(h('div', 'deck-art'));
+          grid.append(blank);
+        }
+        pager.hidden = pages === 1;
+        const turn = (label: string, to: number) => {
+          const b = h('button', 'sub-btn', label);
+          b.disabled = to < 0 || to >= pages;
+          b.onclick = () => {
+            page = to;
+            update();
+          };
+          return b;
+        };
+        pager.replaceChildren(turn('‹ Previous', page - 1), h('span', '', `Page ${page + 1} of ${pages}`), turn('Next ›', page + 1));
+      };
+
+      // brackets not yet worked out this run are asked for, one deck at a time
+      const checkBrackets = async () => {
+        const unknown = savedDecks().filter((d) => d.format === format && !deckBrackets.has(bracketKey(d)));
+        if (!commander || !unknown.length) return;
+        checking = true;
+        for (const d of unknown) {
+          if (closed) return;
+          const info = await this.bridge.validateDeck(d.list, format, d.commanders);
+          deckBrackets.set(bracketKey(d), info.bracket ?? null);
+        }
+        checking = false;
+        if (!closed) {
+          page = filter ? page : -1;
+          update();
+        }
+      };
+
+      const actions = h('div', 'modal-buttons');
+      const cancel = h('button', 'sub-btn', 'Cancel');
+      cancel.onclick = () => done(undefined);
+      actions.append(cancel);
+
+      box.append(h('div', 'modal-title', 'Choose a deck'), tools);
+      if (commander) box.append(filters);
+      box.append(grid, pager, actions);
+      update();
+      // the decks deal in one after another on arrival (not on a page turn or a filter)
+      buildIn([box.firstElementChild, tools, commander ? filters : null, ...grid.children, pager, actions], 0.1, 0.03);
       modal.append(box);
       this.root.append(modal);
+      void checkBrackets();
     });
   }
 
@@ -922,6 +1042,7 @@ export class DeckSetup {
           for (const p of hits.slice(from, from + 40)) {
             const tile = this.preconTile(p);
             tile.onclick = () => done(p);
+            badge(tile, p.bracket);
             grid.append(tile);
           }
           if (hits.length > from + 40) {
@@ -1187,6 +1308,7 @@ export class DeckSetup {
           savedAt: Date.now(),
         };
         storeDeck(deck);
+        if (info.bracket) deckBrackets.set(bracketKey(deck), info.bracket);
         done(deck);
       };
     });
