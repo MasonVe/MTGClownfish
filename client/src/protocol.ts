@@ -25,6 +25,8 @@ export interface CardState {
   commanderCasts?: number;
   /** an effect Forge makes for the game (speed's "Start Your Engines!"), not a printed card */
   effect?: boolean;
+  /** an effect: the card that made it */
+  effectOf?: CardState;
   sick?: boolean;
   attacking?: boolean;
   blocking?: boolean;

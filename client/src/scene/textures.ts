@@ -294,7 +294,7 @@ export async function cardFaceTexture(card: CardState): Promise<THREE.Texture> {
     }
   }
   // no art to be had: the card drawn from its own data, as the rebuilt cards draw it (else the plain stand-in)
-  const offline = await offlineFaceUrl(card);
+  const offline = (await effectFaceUrl(card)) ?? (await offlineFaceUrl(card));
   if (offline) {
     try {
       return await loadTexture(offline);
@@ -308,13 +308,13 @@ export async function cardFaceTexture(card: CardState): Promise<THREE.Texture> {
 /** The image the 3D card already uses (so it's in the browser cache and shows instantly). */
 export async function cardImageUrl(card: CardState): Promise<string | null> {
   const r = await resolveCard(card);
-  return r?.normal ?? (await offlineFaceUrl(card));
+  return r?.normal ?? (await effectFaceUrl(card)) ?? (await offlineFaceUrl(card));
 }
 
 /** Just the illustration, for deck tiles. */
 export async function cardArtUrl(card: CardState): Promise<string | null> {
   const r = await resolveCard(card);
-  return r?.art ?? null;
+  return r?.art ?? (card.effectOf ? cardArtUrl(card.effectOf) : null);
 }
 
 /** Scryfall's card object for this card (the same lookup the images come from), for the rebuilt cards */
@@ -325,7 +325,7 @@ export async function cardJson(card: CardState): Promise<any | null> {
 
 export async function cardZoomUrl(card: CardState): Promise<string | null> {
   const r = await resolveCard(card);
-  return r?.large ?? (await offlineFaceUrl(card));
+  return r?.large ?? (await effectFaceUrl(card)) ?? (await offlineFaceUrl(card));
 }
 
 // ---- generated faces ----------------------------------------------------------------------------
@@ -400,8 +400,39 @@ export function cleanText(text: string): string {
     .filter((l, i, all) => l && !/^(Remembered|Imprinted|Chosen [a-z]+|Exiled):?/i.test(l) && !/^(Remembered|Imprinted):?$/i.test(all[i - 1] ?? '')).join(' ');
 }
 
+const effectFaces = new Map<string, Promise<string | null>>();
+/** An effect's face with the picture of the card that made it (null: not an effect, or no picture to be had). */
+function effectFaceUrl(card: CardState): Promise<string | null> {
+  const from = card.effectOf;
+  if (!from) return Promise.resolve(null);
+  const key = `${keyOf(card)}|${keyOf(from)}|${card.text ?? ''}`;
+  if (!effectFaces.has(key)) {
+    effectFaces.set(key, (async () => {
+      const url = await cardArtUrl(from);
+      if (!url) return null;
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = url;
+      await img.decode();
+      return drawFaceCanvas(card, img).toDataURL('image/webp', 0.92);
+    })().catch(() => null).then((url) => {
+      // (Scryfall may answer next time)
+      if (!url) effectFaces.delete(key);
+      return url;
+    }));
+  }
+  return effectFaces.get(key)!;
+}
+
 /** Tokens and cards Scryfall can't find get a clean, readable stand-in face. */
 function drawnFace(card: CardState): THREE.Texture {
+  const t = new THREE.CanvasTexture(drawFaceCanvas(card));
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+function drawFaceCanvas(card: CardState, picture?: HTMLImageElement): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -423,7 +454,11 @@ function drawnFace(card: CardState): THREE.Texture {
   g.fillStyle = art;
   g.fillRect(34, 84, W - 68, 300);
   // an effect has no picture: a gilt ring in its place, so the window doesn't look missing
-  if (card.effect) {
+  if (picture) {
+    const s = Math.max((W - 68) / picture.width, 300 / picture.height);
+    const w = (W - 68) / s, h = 300 / s;
+    g.drawImage(picture, (picture.width - w) / 2, (picture.height - h) / 2, w, h, 34, 84, W - 68, 300);
+  } else if (card.effect) {
     g.strokeStyle = 'rgba(245,220,154,0.75)';
     for (const [r, w] of [[104, 6], [86, 2], [38, 4]]) {
       g.lineWidth = w;
@@ -446,14 +481,14 @@ function drawnFace(card: CardState): THREE.Texture {
   g.fill();
   g.fillStyle = '#111';
   g.font = `600 26px ${CANVAS_FONT}`;
-  g.fillText(fit(g, card.name ?? 'Card', W - 90), 40, 60);
+  g.fillText(fit(g, cleanText(card.name ?? 'Card'), W - 90), 40, 60);
   // type bar
   g.fillStyle = 'rgba(245,240,225,0.92)';
   roundRect(g, 26, 394, W - 52, 40, 10);
   g.fill();
   g.fillStyle = '#111';
   g.font = `600 20px ${CANVAS_FONT}`;
-  g.fillText(fit(g, card.typeLine ?? '', W - 90), 40, 421);
+  g.fillText(fit(g, card.typeLine || (card.effect ? 'Effect' : ''), W - 90), 40, 421);
   // rules text
   g.fillStyle = 'rgba(250,247,238,0.94)';
   g.fillRect(34, 444, W - 68, 190);
@@ -469,10 +504,7 @@ function drawnFace(card: CardState): THREE.Texture {
     g.textAlign = 'center';
     g.fillText(`${card.power}/${card.toughness}`, W - 78, H - 40);
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
+  return c;
 }
 
 export function fit(g: CanvasRenderingContext2D, text: string, max: number): string {

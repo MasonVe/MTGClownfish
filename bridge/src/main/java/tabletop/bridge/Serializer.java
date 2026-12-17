@@ -289,6 +289,13 @@ public final class Serializer {
         // printed card, so the client never looks one up by name (it would find an unrelated card of that name)
         if (c.getGamePieceType() == forge.card.GamePieceType.EFFECT) {
             o.addProperty("effect", true);
+            // the card that made it, for its picture ("Massacre Girl's Effect" shows Massacre Girl)
+            final forge.game.Game game = SocketGuiGame.liveGame;
+            final forge.game.card.Card real = game == null ? null : game.findById(c.getId());
+            final forge.game.card.Card from = real == null ? null : real.getEffectSource();
+            if (from != null && from != real && !from.isFaceDown() && !from.isImmutable()) {
+                o.add("effectOf", card(from.getView(), true));
+            }
         }
         o.addProperty("sick", c.isSick());
         o.addProperty("attacking", c.isAttacking());
