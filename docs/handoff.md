@@ -270,8 +270,9 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   builds `window.__slow = 0.3` slows the table's effects for screenshots.
 - **The stack is a fan of cards at the right of the screen** (`layout.ts` `STACK_FAN`, `stackFanLayout`, after
   Arena's `StackCardHolder`; docs/arena-reference.md). The next to resolve stands square to the screen on the right;
-  older items fan out to its left behind it, each turned 35° away about its right edge, leaning 5° more a card (20° in
-  all) and stepping back far enough not to cut through the one in front; 10 shown. A spell is its own card (it flies
+  older items fan out to its left behind it from one shared hinge at their bottom middle (0.6 left of the top card's
+  bottom middle, 0.85 behind it), like a hand of cards: each swings its top 5° further left (20° in all), all turned
+  35° away, each 0.05 further back along their common facing so none cuts through another; 10 shown. A spell is its own card (it flies
   in and stays; one that arrives unseen grows in place, `Table.intoStackFan`). An ability or trigger gets a card of its
   own (`scene/abilityCard.ts`, drawn on a canvas: source's name and art, kind, text), coming out of its source when
   that's in sight; picking reports it as a negative id (`abilityPickId`), which `Input` doesn't click and `main.ts`'s

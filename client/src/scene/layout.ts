@@ -183,23 +183,24 @@ const HOVER_LIFT = -HAND.screenHalfH + (CARD_H * HAND.hoverScale) / 2 + 0.3 - HA
 const OPP_HAND = { distance: 30, baseY: 9.9, radius: 40, fitAngle: 22, maxDelta: 3.0, scale: 0.6 };
 /**
  * The stack: a fan of cards held at the right of the screen, after Arena's StackCardHolder (docs/arena-reference.md).
- * The next to resolve stands square to the screen on the right; the rest fan out to its left behind it, each older one
- * turned away from the viewer, leaning further over and further back, up to 20° of lean in all (at most 5° a card).
+ * The next to resolve stands square to the screen on the right. The rest fan out to its left behind it from one hinge
+ * at their bottom middle, like a hand of cards: each older one swings its top 5° further left (20° in all), and all of
+ * them are turned away from the viewer.
  */
 export const STACK_FAN = {
   /** the top card's centre */
   anchor: new THREE.Vector3(9.7, 1.2, -24),
-  radius: 10,
   maxDelta: THREE.MathUtils.degToRad(5),
   total: THREE.MathUtils.degToRad(20),
   maxShown: 10,
   scale: 1,
-  /** how far the older cards are turned away (about their right edge) */
+  /** how far the older cards are turned away */
   turn: THREE.MathUtils.degToRad(-35),
-  /** how far the first older card's right edge reaches in behind the top card */
-  tuck: 1.0,
-  /** how far behind the top card the older ones start */
-  back: 0.25,
+  /** the older cards' hinge: this far left of the top card's bottom middle, and this far behind it */
+  lead: 0.6,
+  back: 0.85,
+  /** each older card a little behind the one before, along the way they all face */
+  sep: 0.05,
   /** moved aside: off the right edge of the screen */
   dockShift: 14,
 };
@@ -215,12 +216,13 @@ export function stackFanLayout(stack: StackItem[], docked = false): Map<number, 
   const items = stack.filter((it) => isAbilityItem(it) || it.source != null);
   const shown = Math.min(items.length, STACK_FAN.maxShown);
   const delta = shown > 1 ? Math.min(STACK_FAN.maxDelta, STACK_FAN.total / (shown - 1)) : 0;
-  const { anchor, radius, scale } = STACK_FAN;
-  const w = CARD_W * scale;
+  const { anchor, scale } = STACK_FAN;
+  const h = CARD_H * scale;
   const shift = docked ? STACK_FAN.dockShift : 0;
-  // each older card's right edge steps left along the arc; it steps back enough that it never cuts through the
-  // (turned) card in front of it
-  const zStep = Math.max(0.12, radius * Math.sin(delta) * Math.tan(Math.abs(STACK_FAN.turn)) + 0.06);
+  // every older card turns the same way, so they all lie in parallel planes: each sits a little further back along
+  // that facing, so none cuts through another
+  const facing = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), STACK_FAN.turn);
+  const hinge = new THREE.Vector3(anchor.x + shift - STACK_FAN.lead, anchor.y - h / 2, anchor.z - STACK_FAN.back);
   items.forEach((item, i) => {
     // past the tenth, older cards wait under the oldest shown
     const d = Math.min(i, shown - 1);
@@ -228,14 +230,9 @@ export function stackFanLayout(stack: StackItem[], docked = false): Map<number, 
       out.set(item.id, { space: 'rig', pos: anchor.clone().setX(anchor.x + shift), rot: new THREE.Euler(0, 0, 0, 'YXZ'), scale, faceUp: true, order: 200 });
       return;
     }
-    const b = (d - 1) * delta;
     const rot = new THREE.Euler(0, STACK_FAN.turn, d * delta, 'YXZ');
-    const edge = new THREE.Vector3(
-      anchor.x + shift - w / 2 + STACK_FAN.tuck - radius * Math.sin(b),
-      anchor.y + radius * (Math.cos(b) - 1),
-      anchor.z - STACK_FAN.back - (d - 1) * zStep,
-    );
-    const pos = edge.sub(new THREE.Vector3(w / 2, 0, 0).applyEuler(rot));
+    // the card's centre is half its height up from its bottom middle, which stays on the hinge
+    const pos = new THREE.Vector3(0, h / 2, 0).applyEuler(rot).add(hinge).addScaledVector(facing, -(d - 1) * STACK_FAN.sep);
     out.set(item.id, { space: 'rig', pos, rot, scale, faceUp: true, order: 200 - d });
   });
   return out;
