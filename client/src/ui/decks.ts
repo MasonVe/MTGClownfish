@@ -1194,7 +1194,9 @@ export class DeckSetup {
         }
       };
       for (const b of BRACKETS) {
-        const btn = h('button', '', b.n ? `${b.n} · ${b.name}` : 'Any bracket');
+        const btn = h('button', '', b.n ? String(b.n) : 'Any');
+        btn.append(h('span', 'br-name', b.n ? ` · ${b.name}` : ' bracket'));
+        btn.title = b.n ? `Bracket ${b.n} · ${b.name}` : 'Any bracket';
         btn.onclick = () => {
           if (bracket === b.n) return;
           bracket = b.n;

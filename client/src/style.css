@@ -1607,12 +1607,26 @@ button {
 
 .edhrec-panel {
   align-items: center !important;
+  box-sizing: border-box;
+  width: min(820px, calc(100vw - 32px));
+  max-width: none !important;
 }
 
+/* the six brackets stay on one line: in a narrow window the names go and the numbers stay */
 .edhrec-brackets {
   max-width: 100%;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex: none;
+}
+
+.edhrec-brackets button {
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .edhrec-brackets .br-name {
+    display: none;
+  }
 }
 
 .edhrec-result {
