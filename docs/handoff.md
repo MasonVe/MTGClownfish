@@ -272,11 +272,10 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   Arena's `StackCardHolder`; docs/arena-reference.md). The next to resolve stands square to the screen on the right;
   older items fan out to its left behind it from one shared hinge at their bottom middle (0.6 left of the top card's
   bottom middle, 0.85 behind it), like a hand of cards: each swings its top 5° further left (20° in all), all turned
-  35° away, each 0.05 further back along their common facing so none cuts through another; 10 shown. Cards are twice
-  a battlefield card's size (`STACK_FAN.scale` 2). The top card stands against the right edge (24 CSS px in) with its
-  top just under the badges along the top (20.5% down): `Table.stackFrame`, worked out per window and relaid out on
-  resize. At that size the prompt box at the bottom right covers the top card's lower right corner (open question
-  for the user: move the prompt text aside, accept it, or shrink to ~1.7x). A spell is its own card (it flies
+  35° away, each 0.05 further back along their common facing so none cuts through another; 10 shown. Cards are 1.7x a
+  battlefield card's size (`STACK_FAN.scale`; 2x left the prompt covering the top card's corner). The top card stands
+  against the right edge (24 CSS px in) with its top just under the badges along the top (20.5% down):
+  `Table.stackFrame`, worked out per window and relaid out on resize. A spell is its own card (it flies
   in and stays; one that arrives unseen grows in place, `Table.intoStackFan`). An ability or trigger gets a card of its
   own (`scene/abilityCard.ts`, drawn on a canvas: source's name and art, kind, text), coming out of its source when
   that's in sight; picking reports it as a negative id (`abilityPickId`), which `Input` doesn't click and `main.ts`'s

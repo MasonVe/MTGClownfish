@@ -196,8 +196,9 @@ export const STACK_FAN = {
   maxDelta: THREE.MathUtils.degToRad(5),
   total: THREE.MathUtils.degToRad(20),
   maxShown: 10,
-  /** twice a battlefield card's size: the stack is read from here */
-  scale: 2,
+  /** well above a battlefield card's size (the stack is read from here), and short enough to fit between the badges
+   *  along the top and the prompt at the bottom right */
+  scale: 1.7,
   /** how far the older cards are turned away */
   turn: THREE.MathUtils.degToRad(-35),
   /** the older cards' hinge: this far left of the top card's bottom middle, and this far behind it (at scale 1) */
