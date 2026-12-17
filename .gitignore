@@ -10,6 +10,3 @@ New Design Reference/
 
 # shader experiments for card effects (kept out of the project)
 shader-lab/
-
-# Beleren (the card title face): a fan-made font of unclear licence, kept local, not distributed
-client/public/fonts/Beleren2016-Bold.ttf
