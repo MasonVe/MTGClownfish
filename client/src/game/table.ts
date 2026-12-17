@@ -391,11 +391,12 @@ export class Table {
         // A card between zones (cast but not yet on the stack, etc.) stays where it is until it lands;
         // only a card that really went to its library or out of the game leaves the table.
         const zone = cards[id]?.zone;
-        // ...except tokens (copies of cards and spells count): they exist only on the battlefield and the stack,
-        // so one listed in neither has ceased to exist and will never be listed again. Its last report can still
+        // ...except tokens (copies of cards and spells count) and Forge's effect cards ("Massacre Girl's Effect"):
+        // tokens exist only on the battlefield and the stack, effects only while they last, so one listed nowhere
+        // has ceased to exist and will never be listed again. Its last report can still
         // say Stack or Battlefield (a copied spell that resolved, a token that died and left the graveyard within
         // one update), so it can't wait to land.
-        const tokenGone = !!cards[id]?.token;
+        const tokenGone = !!cards[id]?.token || !!cards[id]?.effect;
         if (zone && IN_TRANSIT_ZONES.has(zone) && !tokenGone) continue;
         // The top of a library, no longer shown: the engine can take it out and put it straight back (a scry that
         // keeps it, a permission being worked out again), so it waits there a moment before turning face down.
@@ -1375,8 +1376,8 @@ export class Table {
     const owner = obj.state.owner;
     const lib = owner != null ? this.libraryTop(owner) : null;
     const wasOnField = snap?.zone === 'Battlefield';
-    if (obj.state.token) {
-      // tokens never go home: burn away on the battlefield, or just fade from wherever they ended up
+    if (obj.state.token || obj.state.effect) {
+      // tokens (and effects) never go home: burn away on the battlefield, or just fade from wherever they ended up
       if (wasOnField) {
         const pos = new THREE.Vector3().setFromMatrixPosition(snap!.world);
         this.fx.death(pos, obj.root.scale.x);
