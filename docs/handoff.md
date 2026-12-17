@@ -229,6 +229,8 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
     a press isn't refused for an opponent spell the table hadn't shown yet. Required decisions (blocks, targets for
     your own triggers, discards) are still asked; only a press for a turn already over is dropped. Keyword case:
     `Pass Turn: holds through the whole opponent turn…`.
+  - **Pass Turn's menu** (until end of turn, or until your next turn) opens on right-click (`Hud.openPassMenu`); it
+    used to take a 1.5 s hold.
   - `chooseCardsForConvokeOrImprovise()`: Forge chooses targets *before* the creatures to tap, so the target prompt
     of a convoke/improvise spell carries `tapsFor` and says so, and aiming destroy/damage/a curse (`hurtsCard`) at
     your own permanent asks first. The tap prompt's buttons are relabelled in `SocketGuiGame.updateButtons`:

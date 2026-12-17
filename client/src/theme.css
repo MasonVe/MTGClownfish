@@ -266,27 +266,6 @@
   box-shadow: 0 0 30px rgba(185, 120, 255, 0.85), 0 0 12px rgba(255, 196, 90, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-/* Pass Turn held down: a fill runs across it for the 1.5 s it takes to open its menu */
-.pass-btn {
-  position: relative;
-  overflow: hidden;
-}
-
-.pass-btn::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, rgba(255, 228, 160, 0.38), rgba(255, 228, 160, 0.16));
-  transform: scaleX(0);
-  transform-origin: left;
-  pointer-events: none;
-}
-
-.pass-btn.holding::before {
-  transform: scaleX(1);
-  transition: transform 1.5s linear;
-}
-
 .pass-menu {
   position: fixed;
   /* over the prompt and the Stack panel; under the radial menus, count picker and mana wheel */

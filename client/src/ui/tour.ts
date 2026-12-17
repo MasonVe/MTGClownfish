@@ -94,7 +94,7 @@ const STEPS: Step[] = [
     title: 'Moving the game along',
     body: [
       'The buttons at the bottom right answer whatever the game asks. When you have priority, the main button <b>passes priority</b>: for the current step, or for the spell or ability on top of the Stack so it resolves.',
-      '<b>Pass Turn</b> yields the rest of the turn. You’re asked again only if something new enters the Stack.',
+      '<b>Pass Turn</b> yields the rest of the turn. You’re asked again only if something new enters the Stack. Right-click it to pass until your next turn instead.',
     ],
     target: visible('.prompt .action-column'),
     picture: controlsPicture,

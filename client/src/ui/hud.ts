@@ -238,9 +238,7 @@ export class Hud {
   private readonly fullChip = h('button', 'full-chip');
   /** Pass Turn is in effect: the button takes it back */
   private passing = false;
-  /** Pass Turn held down: the timer that opens its menu, whether it opened (so the release isn't a click), the menu */
-  private holdTimer = 0;
-  private held = false;
+  /** Pass Turn's right-click menu */
   private passMenu: HTMLDivElement | null = null;
   private passMenuAway: ((e: Event) => void) | null = null;
   /** the secondary button clears your blocks (Forge offers none there) */
@@ -263,17 +261,16 @@ export class Hud {
   constructor() {
     // the button column at the bottom right, top to bottom: Pass Turn, Undo, Pay 2 life (when a cost allows it), the prompt's secondary, OK
     const pass = this.passBtn;
-    pass.title = 'Pass priority until end of turn (Shift+Enter). Hold for more';
+    pass.title = 'Pass priority until end of turn (Shift+Enter). Right-click for more';
     pass.onclick = () => {
-      // the release after holding it down opened the menu: not a click
-      if (this.held) {
-        this.held = false;
-        return;
-      }
       if (this.passing) this.handlers.resumeTurn();
       else this.handlers.passTurn();
     };
-    this.holdForPassMenu(pass);
+    // right-click (or a long press on touch) opens the other ways to pass, in place of the system's own menu
+    pass.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (!pass.disabled && !this.passing) this.openPassMenu(pass);
+    });
     const undo = this.undoBtn;
     undo.title = `Undo the last thing you did, where the rules allow (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'}Z)`;
     undo.onclick = () => this.handlers.undo();
@@ -1128,7 +1125,7 @@ export class Hud {
     this.passBtn.textContent = this.passing ? (prompt.passingNext ? 'Stop passing' : 'Resume turn') : 'Pass Turn';
     this.passBtn.title = this.passing
       ? prompt.passingNext ? 'Passing until your next turn: stop, and decide for yourself again' : 'Stop passing this turn'
-      : 'Pass priority until end of turn (Shift+Enter). Hold for more';
+      : 'Pass priority until end of turn (Shift+Enter). Right-click for more';
     if (this.passing) this.closePassMenu();
     this.passBtn.classList.toggle('resuming', this.passing);
     // "Alpha Strike" wears the purple-and-gold Attack style from the design sheet
@@ -1166,30 +1163,7 @@ export class Hud {
     this.onAutoDecisions?.();
   }
 
-  /**
-   * Holding Pass Turn down for 1.5 seconds (a fill runs across it meanwhile) opens a little menu above it: pass until
-   * the end of this turn (what a click does) or until your next turn. Letting go sooner is an ordinary click.
-   */
-  private holdForPassMenu(btn: HTMLButtonElement): void {
-    const stop = () => {
-      window.clearTimeout(this.holdTimer);
-      btn.classList.remove('holding');
-    };
-    btn.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || btn.disabled || this.passing) return;
-      this.held = false;
-      btn.classList.add('holding');
-      this.holdTimer = window.setTimeout(() => {
-        btn.classList.remove('holding');
-        this.held = true;
-        this.openPassMenu(btn);
-      }, 1500);
-    });
-    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, stop);
-    // a long press on a touch screen would open the system's own menu
-    btn.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
-
+  /** A little menu above Pass Turn: pass until the end of this turn (what a click does) or until your next turn. */
   private openPassMenu(btn: HTMLButtonElement): void {
     this.closePassMenu();
     const menu = h('div', 'pass-menu');
