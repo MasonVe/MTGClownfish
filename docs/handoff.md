@@ -1,25 +1,19 @@
 # MTGClownfish handoff notes
 
 Where the project stands and how to work on it: read this first when picking the project back up. Last updated
-2026-12-16. Two branches matter now: `main` (everything except the card builder) and `rebuilt-cards` (Card Bling, the
-3D cards; `main` merged into it, never the other way until the user says so). The user's app is built from
-`rebuilt-cards`. Read "State on 2026-12-16" first; the older sections below it are history and still-true reference.
+2026-12-16. `main` is the one place to work: Card Bling (the 3D cards), built on the `rebuilt-cards` branch, was
+brought into it on 2026-12-16, and the app is built from it. Read "State on 2026-12-16" first; the older sections
+below it are history and still-true reference.
 
 ## State on 2026-12-16 (read first)
 
 **Branches and builds**
-- Commit straight to `main` for anything not about the card builder: no feature branches, no PRs, no pushing unless
-  asked. The one exception is `rebuilt-cards`, where Card Bling lives "until we're ready to bring it in": don't
-  merge it into `main` or open a PR until the user says so.
-- `main` is merged into `rebuilt-cards` before each app build (the user chose that on 2026-12-16), so one Apple
-  Silicon app carries both. Merge again after new `main` work and before the next build. For a small change on
-  `rebuilt-cards` while `main` has uncommitted work, use a worktree (`git worktree add <dir> rebuilt-cards`, link
-  `client/node_modules` into it to typecheck) instead of switching branches.
-- "Rebuild" = `scripts/build-engine.sh` if the bridge or Forge changed (the jar in `bridge/target` must be built from
-  the branch being packaged: it holds branch-only bridge code), then `scripts/package.sh mac-apple-silicon` from
-  `rebuilt-cards`. The user runs the app from `dist/MTGClownfish-mac-apple-silicon/`, and packaging deletes that
-  folder: check it isn't running first (`pgrep -fl MTGClownfish.app`, nothing on port 7780), and ask them to quit
-  it if it is.
+- Commit straight to `main`: no feature branches, no PRs, no pushing unless asked. `rebuilt-cards` is finished
+  with (all of it is in `main`); don't commit to it or merge it again.
+- "Rebuild" = `scripts/build-engine.sh` if the bridge or Forge changed, then
+  `scripts/package.sh mac-apple-silicon`. The user runs the app from `dist/MTGClownfish-mac-apple-silicon/`, and
+  packaging deletes that folder: check it isn't running first (`pgrep -fl MTGClownfish.app`, nothing on port
+  7780), and ask them to quit it if it is.
 - Test bridges always on their own port (`-Dbridge.port=7791`, client `?bridge=7791`), never 7777 (the user's
   app). Electron from `desktop/node_modules/.bin/electron` with a small script (`loadURL`, `executeJavaScript`,
   `capturePage`) drives the real client headlessly when the Chrome extension isn't connected; see "Testing recipes".
@@ -61,22 +55,25 @@ the same now; `0003`'s preview card is The Noble Serpent (its real name); `0006`
 asks "Choose an ability" for alternative costs (Dash, Evoke, Bestow…); the keyword tests answer it. All **142**
 keyword tests passed after the update.
 
-**Card Bling / rebuilt cards** (`rebuilt-cards` only; see also the memory note `card-builder-branch`):
+**Card Bling / rebuilt cards** (in `main` since 2026-12-16):
 - Start-screen chip "Card Bling" (with a BETA pill): Printed (Scryfall images, the default) or 3D cards rebuilt
   from card data (`client/src/rebuilt/`), with a finish, a frame style and matching sleeves. Only your own cards
   wear it. Unsupported layouts (split, flip, battle, tokens) stay printed.
+- The card name face is Beleren (`client/public/fonts/`), in the repo at the user's word.
+- The shader lab (`shader-lab/`, gitignored) has its own copies of `foil.js`, `sleeve.js` and the rest: mirror
+  finish changes. Not in the game yet: hover zoom of printed cards, art extension/upscaling.
 - Art preparation (`client/src/cards/`): each art's depth (Depth Anything V2) and clean plate (subject painted out,
   ~1 s each) are kept for good in IndexedDB (`rebuilt-cards` database; storage asked to persist). Since e85b12d a
   saved deck picked or pasted for your seat starts preparing on the setup screen (`DeckSetup.prepareArt` →
   `prepareAhead`; the deck check returns the deck's `art` list), so the loading screen (30 s cap) rarely holds.
   Measured: a new 28-art deck ready 23 s after saving, then a 0.12 s hold; a deck seen before 1–2 s. Random
   precons can't be prepared ahead. Dev hooks: `window.__lastHold`, `window.__ahead`.
-- Fixed this session on that branch: cost symbols were all the letter fallback (the HTTP cache held copies the
+- Fixed on the way in: cost symbols were all the letter fallback (the HTTP cache held copies the
   CORS fetch refused: `rebuilt/scryfall.js` retries with `cache: 'reload'`); cards played from the hand kept their
   hover tilt and sank into the table, and flights could dip a corner under the mat (`cardMesh.ts` flat outside the
   hand; `table.ts` `keepAbove`).
 - The ⌘/Ctrl radial menu is turned off (the user asked for it gone; `ui/radial.ts` is kept, the mana wheel uses its
-  look) and the `keepAbove` landing fix is in: both made on `rebuilt-cards`, copied to `main` on 2026-12-16.
+  look) and the `keepAbove` landing fix is in.
 
 ## What it is
 
@@ -344,7 +341,7 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
 ## Conventions
 
 - **Commits:** one long, plain-English paragraph saying what changed for the player and why, ending with the
-  `Co-Authored-By` line. Commit straight to `main` (card-builder work to `rebuilt-cards`), and never push
+  `Co-Authored-By` line. Commit straight to `main`, and never push
   without being asked.
   `New Design Reference/` and `client/public/clownfishlog.png` stay untracked.
 - **YAGNI:** make the smallest change that does the job, verify it in a real run (screenshots, scenario
