@@ -472,10 +472,10 @@ export class Table {
         continue;
       }
       if (this.spotlightFor(obj, state)) tasks.push(this.commanderCast(obj, zoneChanged ? before.zone : 'Stack', target));
-      else if (zoneChanged && obj.state.zone === 'Stack') tasks.push(this.fly(obj, before.zone, obj.state.zone, target).then(() => this.tuckIntoStack(obj)));
-      // on the stack without being seen to leave anywhere in sight (an opponent's spell from their hand, a copy of
-      // a spell, one cast from a library's hidden top): straight into the Stack panel, never left out on the table
-      else if (obj.state.zone === 'Stack' && !this.tucked.has(id) && !this.flying.has(id)) this.intoStackPanel(obj, target);
+      else if (zoneChanged && obj.state.zone === 'Stack') tasks.push(this.fly(obj, before.zone, obj.state.zone, target));
+      // on the stack without being seen to leave anywhere in sight (a copy of a spell, one cast from a library's
+      // hidden top): it appears in its place in the stack's fan
+      else if (obj.state.zone === 'Stack' && !before && !this.flying.has(id)) this.intoStackFan(obj, target);
       else if (zoneChanged) tasks.push(this.fly(obj, before.zone, obj.state.zone, target));
       else if (fromLibrary.has(id)) tasks.push(this.fly(obj, 'Library' as ZoneName, obj.state.zone, target));
       else if (!this.flying.has(id)) {
@@ -808,31 +808,13 @@ export class Table {
     return m;
   }
 
-  /** A spell that reached the stack shrinks away into the Stack panel (which shows it from then on). */
-  private tuckIntoStack(obj: CardObject): void {
-    if (obj.state.zone !== 'Stack') return;
-    // from here on, reflows leave it alone (see settle) until it leaves the stack
-    this.tucked.add(obj.id);
-    gsap.killTweensOf(obj.root.scale);
-    gsap.to(obj.root.scale, {
-      x: 0.01, y: 0.01, z: 0.01, duration: 0.35 / this.timeScale, delay: 0.25 / this.timeScale, ease: 'power2.in',
-      onComplete: () => {
-        if (obj.state.zone === 'Stack') obj.root.visible = false;
-      },
-    });
-  }
-
-  /**
-   * A spell that arrived on the stack unseen goes into the Stack panel at once: hidden at the Stack's spot (low on
-   * the right, by the panel), so when it leaves the stack it comes out from there, as a tucked one does.
-   */
-  private intoStackPanel(obj: CardObject, p: Placement): void {
+  /** A spell that arrived on the stack unseen grows into its place in the stack's fan. */
+  private intoStackFan(obj: CardObject, p: Placement): void {
     gsap.killTweensOf(obj.root.scale);
     this.settle(obj, p, 0);
-    this.tucked.add(obj.id);
-    // shrunk as well as hidden, as a tucked one is, so it's never picked by the pointer
+    obj.root.visible = true;
     obj.root.scale.setScalar(0.01);
-    obj.root.visible = false;
+    gsap.to(obj.root.scale, { x: p.scale, y: p.scale, z: p.scale, duration: 0.25 / this.timeScale, ease: 'back.out(1.6)' });
   }
 
   /** Tween a card to its placement within its current space (reflow, tap, hover). */
@@ -996,7 +978,6 @@ export class Table {
     this.flying.delete(obj.id);
     if (obj.state.zone !== 'Stack') return;
     await this.fly(obj, 'Stack', 'Stack', this.layout.get(obj.id) ?? target, 0.45);
-    this.tuckIntoStack(obj);
   }
 
   /** A commander lands on the battlefield: a heavy thunk, a beat of slow motion, a small shake and a burst. */
@@ -1771,14 +1752,16 @@ export class Table {
 
   /**
    * Where a spell's or ability's effects start (its bolt to each target, its damage). A permanent or other card
-   * in sight: from the card. A spell on the Stack, or just off it: its own card is tucked away out of sight at
-   * the Stack's 3D spot, fixed to the camera low on the right (effects fired from there looked as if they came
-   * from under your hand), so from its card in the Stack panel, which still shows it while the update plays;
-   * with the panel closed, from its caster.
+   * in sight: from the card. A spell on the Stack, or just off it: from the table under its card in the stack's fan
+   * (where it was when the update came); failing that, from its card in the Stack panel, else from its caster.
    */
   private effectOrigin(srcId: number, snap?: Snapshot): THREE.Vector3 | null {
     const obj = this.cards.get(srcId);
     const wasOnStack = snap?.zone === 'Stack' || obj?.state.zone === 'Stack' || this.tucked.has(srcId);
+    // a spell's own card in the stack's fan (as it was when the update came, if it has moved on since)
+    if (snap?.zone === 'Stack' && snap.world) return this.underScreen(new THREE.Vector3().setFromMatrixPosition(snap.world));
+    const fanned = obj ? this.inStackFan(obj) : null;
+    if (fanned) return fanned;
     if (wasOnStack) {
       const item = [...this.stackBefore, ...(this.state?.stack ?? [])].find((it) => it.source === srcId && !it.ability);
       const fromPanel = item ? this.stackArrowEnd(item.id) : null;
@@ -1897,10 +1880,28 @@ export class Table {
   /** Where a Stack item is on screen (set by the HUD's owner): its card in the Stack panel, or the panel's tab. */
   stackAt: ((itemId: number) => { x: number; y: number } | null) | null = null;
 
-  /** Where a tether from (or to) a Stack item starts: on the table under its card in the panel. */
+  /**
+   * Where a tether from (or to) a Stack item starts: on the table under a spell's card in the stack's fan, else
+   * under its card in the panel (an ability has no card of its own in the fan).
+   */
   private stackArrowEnd(itemId: number): THREE.Vector3 | null {
+    const item = [...(this.state?.stack ?? []), ...this.stackBefore].find((x) => x.id === itemId);
+    const obj = item && !item.ability && item.source != null ? this.cards.get(item.source) : undefined;
+    const fanned = obj ? this.inStackFan(obj) : null;
+    if (fanned) return fanned;
     const at = this.stackAt?.(itemId);
     return at ? this.screenToTable(at, new THREE.Vector3(0, 0, 0)) : null;
+  }
+
+  /** On the table under a card in the stack's fan, when it's there and settled (null otherwise). */
+  private inStackFan(obj: CardObject): THREE.Vector3 | null {
+    if (obj.state.zone !== 'Stack' || !obj.root.visible || obj.root.parent !== this.stage.cameraRig || this.flying.has(obj.id)) return null;
+    return this.underScreen(obj.root.getWorldPosition(new THREE.Vector3()));
+  }
+
+  /** On the table under where a point in the world shows on screen (for things held up by the camera). */
+  private underScreen(world: THREE.Vector3): THREE.Vector3 {
+    return this.screenToTable(this.toScreen(world), new THREE.Vector3(0, 0, 0));
   }
 
   /**
@@ -2219,9 +2220,9 @@ export class Table {
       }
     }
     // what a spell or ability on the Stack targets: the one hovered in the panel, else the next to resolve.
-    // The tether starts only at its card in the Stack panel (or the panel's tab, tucked aside), where every spell
-    // and ability is shown: never at the spell's own card or the permanent an ability came from. Until the panel
-    // shows the item (it's drawn once the update has played) there's no tether; the panel asks for it then
+    // The tether starts under a spell's card in the stack's fan; an ability's, at its card in the Stack panel (or the
+    // panel's tab), never at the permanent it came from. Until either shows the item there's no tether; the panel
+    // asks for it once it's drawn
     const item = s.stack.find((x) => x.id === this.stackFocus) ?? s.stack[0];
     if (item) {
       const from = this.stackArrowEnd(item.id);

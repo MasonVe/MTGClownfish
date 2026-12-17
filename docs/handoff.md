@@ -268,13 +268,16 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   Rift's tornadoes. They key off the `cause` the bridge tags on each card's zone change (`Causes.java`: the spell's
   name, colours and caster, the effect that moved it, whether it targeted that card, whether it was overloaded). In dev
   builds `window.__slow = 0.3` slows the table's effects for screenshots.
-- **Spells live in the Stack panel, never on the table.** A spell seen leaving a zone in sight (your hand, a revealed
-  library top) flies toward the Stack's 3D spot and shrinks into the panel (`Table.tuckIntoStack`); one that
-  arrives unseen (an opponent's from their hand, a spell copy, a cast from a hidden library top) goes straight in
-  (`Table.intoStackPanel`). Either way its card stays hidden at that spot until it leaves the stack. Target tethers
-  start only at the item's card in the panel (`hud.stackAnchor`: its card, the tab when tucked aside, the "+N" past
-  12), never at the spell's 3D card or an ability's source permanent; the panel calls `table.refreshTethers()` each
-  time it's drawn. Opponents' casts still get the brief centre-screen reveal (`hud.revealCast`).
+- **The stack is a fan of cards at the right of the screen** (`layout.ts` `STACK_FAN`, after Arena's
+  `StackCardHolder`: radius 10, at most 5° between cards and 20° in all, each older card 0.12 further back, 10 shown;
+  docs/arena-reference.md). The next to resolve is in front and furthest in; the oldest sits by the edge. A spell seen
+  leaving a zone flies into its place and stays there; one that arrives unseen grows in place (`Table.intoStackFan`).
+  Hovering a card shows its zoom. Abilities have no card in the fan yet: they show only in the Stack panel, which now
+  starts as its tab every time (`Hud.stackMin`) and opens with S or a click. Tethers and effects start on the table
+  under the spell's card in the fan (`Table.inStackFan`, `stackArrowEnd`, `effectOrigin`), else at the panel
+  (`hud.stackAnchor`). `Table.tucked` is now only ever empty: tidy it away with the panel work. Opponents' casts still
+  get the brief centre-screen reveal (`hud.revealCast`). Still to do (Arena's way): ability mini-cards in the fan, the
+  panel cut to a caption and yield chips, docking aside when the fan would cover a dialog's buttons.
 - **Piles fan out on hover** (`layout.ts` `fanAround`, `Table.hoverFan`): a pile of identical lands or tokens under
   the pointer opens up the table, each card overlapping the one below with a strip showing, lifted over the board,
   so each can be tapped or picked (Planetary Annihilation's six lands). It fans upward, not sideways, so the piles

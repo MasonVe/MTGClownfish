@@ -181,7 +181,23 @@ export const HAND = {
 const HOVER_LIFT = -HAND.screenHalfH + (CARD_H * HAND.hoverScale) / 2 + 0.3 - HAND.baseY;
 
 const OPP_HAND = { distance: 30, baseY: 9.9, radius: 40, fitAngle: 22, maxDelta: 3.0, scale: 0.6 };
-const STACK_ANCHOR = new THREE.Vector3(10.2, 2.4, -24);
+/**
+ * The stack: a small fan of cards held at the right of the screen, after Arena's StackCardHolder (radius 10, at most
+ * 5° between cards and 20° in all, each older card a little further back; docs/arena-reference.md). The oldest card
+ * shown sits at the anchor, by the edge; newer ones fan inward over it, the next to resolve in front.
+ */
+export const STACK_FAN = {
+  anchor: new THREE.Vector3(9.0, 0.7, -24),
+  radius: 10,
+  maxDelta: THREE.MathUtils.degToRad(5),
+  total: THREE.MathUtils.degToRad(20),
+  /** toward the camera per card, newer in front */
+  step: 0.12,
+  /** the whole fan's lean */
+  roll: THREE.MathUtils.degToRad(0),
+  scale: 1,
+  maxShown: 10,
+};
 /**
  * Your commander gets its own screen slot left of the hand, like Arena's Brawl command zone: low in the
  * bottom-left corner (your badge used to sit under it), leaving room above for its rising aura.
@@ -571,17 +587,25 @@ export function computeLayout(
     }
   }
 
-  // ---- stack: fanned at the right of the screen, newest on top ----
-  state.stack.forEach((item, i) => {
-    if (item.source == null || item.ability) return;
-    const depth = state.stack.length - 1 - i;
-    out.set(item.source, {
+  // ---- stack: fanned at the right of the screen, the next to resolve (stack[0]) in front ----
+  const spells = state.stack.filter((item) => item.source != null && !item.ability);
+  const shown = Math.min(spells.length, STACK_FAN.maxShown);
+  const delta = shown > 1 ? Math.min(STACK_FAN.maxDelta, STACK_FAN.total / (shown - 1)) : 0;
+  spells.forEach((item, i) => {
+    // how far along the fan from the oldest card shown (0, at the anchor) to the top of the stack (shown - 1);
+    // past the tenth, older cards wait under the oldest shown
+    const k = shown - 1 - Math.min(i, shown - 1);
+    const a = k * delta;
+    // on an arc round a pivot below the fan, turning with it (as a hand's cards do), then the whole fan leans
+    const off = new THREE.Vector3(-Math.sin(a) * STACK_FAN.radius, (Math.cos(a) - 1) * STACK_FAN.radius, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), STACK_FAN.roll);
+    off.z = k * STACK_FAN.step;
+    out.set(item.source!, {
       space: 'rig',
-      pos: STACK_ANCHOR.clone().add(new THREE.Vector3(-depth * 0.85, -depth * 0.7, -depth * 0.35)),
-      rot: new THREE.Euler(0, -0.12, 0.02, 'YXZ'),
-      scale: 1.15,
+      pos: STACK_FAN.anchor.clone().add(off),
+      rot: new THREE.Euler(0, 0, a + STACK_FAN.roll, 'YXZ'),
+      scale: STACK_FAN.scale,
       faceUp: true,
-      order: 100 - depth,
+      order: 100 + k,
     });
   });
 

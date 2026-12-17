@@ -213,8 +213,11 @@ export class Hud {
   private readonly promptSource = h('div', 'prompt-source');
   private readonly stackPanel = h('div', 'stack-panel');
   private stackKey = '';
-  /** The Stack tucked aside to see the board; it opens again for the next stack */
-  private stackMin = false;
+  /**
+   * The Stack panel tucked aside to a tab. The stack's own cards fan out on the table's right (scene/layout.ts), so the
+   * panel, the full list with what each item does, starts as a tab every time and opens on request (S, or the tab).
+   */
+  private stackMin = true;
   private stackLast: { state: GameState | null; localId: number; count: number } = { state: null, localId: -1, count: 0 };
   private promptSourceKey = '';
   private readonly okBtn = h('button', 'main-btn');
@@ -1325,8 +1328,8 @@ export class Hud {
     // something new joined while it was tucked aside: the tab pulses so it isn't missed
     const grew = items.length > this.stackLast.count;
     this.stackLast = { state, localId, count: items.length };
-    // an emptied stack ends it: the next one opens in full
-    if (items.length === 0) this.stackMin = false;
+    // an emptied stack ends it: the next one starts as a tab again
+    if (items.length === 0) this.stackMin = true;
     this.stackPanel.replaceChildren();
     this.stackPanel.classList.toggle('show', !!state && items.length > 0);
     this.stackPanel.classList.toggle('min', this.stackMin);

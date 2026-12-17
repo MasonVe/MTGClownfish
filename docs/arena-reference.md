@@ -67,6 +67,29 @@ Cards sit on an arc and are placed by angle:
 Hover focus spreads neighbours: `MaxFocusDistance` 7.5, focus weight curve 4 → 30 between 13 and 21 cards,
 focus behaviour starts at 13 cards on desktop. Drag-to-play drop zone offset y −1.5, z +2.
 
+## Stack fan — observed (`StackCardHolder_Desktop_16x9`, in `Bucket_Prefab.CardHolderBasePrefab_0`)
+
+The stack is a small fan of real cards pinned to the screen, not a panel and not on the table.
+
+| | Desktop 16:9 | Handheld 16:9 |
+|---|---|---|
+| Anchor (`RelativeToCameraViewport`) | right edge (x 1.0), 54% up, 22.58 from the camera, offset 2.47 | |
+| Holder transform | (−9.74, 26.48, 9.74); faces the camera, rolled ~14° | (−8.6, 27.5, 9.1) |
+| Card size (`_cdcSize`) | 1.0 | 1.25 |
+| Fan radius | 10 | 10 |
+| Max angle per card / total | 5° / 20° | same |
+| Overlap offset / rotation per card | −0.12 / −5° | same (rotation overridable) |
+| Tilt ratio, vertical offset | 1.0, 0 | same |
+| `_maxVisibleCards` | 10 | 10 |
+| `_showViewButtonCardCount` | 4 | 4 |
+| `_endPosition` (spread inward) | (3.5, 0, 0) | (5.2, 0, 0) |
+
+*(Inferred from names.)* `CardLayout_Fan` places cards on an arc: per-card angle min(5°, 20°/(n−1)), so the fan
+never grows past ~20° (arc length ≈ 3.5, matching `_endPosition`); each older card sits 0.12 further back.
+Abilities get a small card (`StackMiniCDC`). From 4 items a "View" button opens the whole stack in a browser. A
+dock button tucks the fan aside (`DockStatus`: NotDocked / Docked / AutoDocked); `TryAutoDock` with
+`DoesOverlap(stackRect, buttonList)` suggests it docks itself when it would cover a browser's buttons.
+
 Browser/zoom hover (`BrowserHoverData`): forward 2.5, y +0.35, scale 1.0 (order browser: forward 4, scale 0.65).
 
 ## Card movement — observed (`SplineMovementData`)
