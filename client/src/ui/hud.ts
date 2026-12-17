@@ -2,6 +2,7 @@ import { autoYieldKey, type AutoDecisions, type BracketTag, type CardState, type
 import { DEFAULT_SETTINGS, onSettings, setSetting, type CardFinish, type CardStyle, type Settings } from '../settings';
 import { cardArtUrl } from '../scene/textures';
 import { previewUrl, wearsBling } from '../rebuilt/snapshot';
+import { blingPreview } from './blingPreview';
 import { STEPS, fullControl, onStops, resetStops, setFullControl, setStop, stopsNow } from '../stops';
 import { sfx } from '../audio';
 import { fullscreenSupported, isFullscreen, onFullscreen, setFullscreen } from '../fullscreen';
@@ -635,7 +636,11 @@ export class Hud {
       return [v, b] as const;
     });
     rows.append(grid, h('div', 'settings-hint bling-note', 'Each finish has its own sleeve on the cards’ backs. 3D cards work out their art’s depth while a game loads: the first time a deck is played that can take up to half a minute, after that a moment.'));
-    panel.append(rows);
+    // the example card beside the choices
+    const preview = blingPreview();
+    const body = h('div', 'bling-body');
+    body.append(preview.el, rows);
+    panel.append(body);
     const sync = (st: Readonly<Settings>) => {
       styleButtons.forEach(([v, b]) => b.classList.toggle('on', st.cardStyle === v));
       frameSync(st, st.cardStyle === '3d');
@@ -650,6 +655,7 @@ export class Hud {
     const done = h('button', 'main-btn wide', 'Done');
     const close = () => {
       unsubscribe();
+      preview.dispose();
       window.removeEventListener('keydown', onKey, true);
       modal.classList.add('out');
       setTimeout(() => modal.remove(), 160);

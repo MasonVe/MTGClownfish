@@ -265,6 +265,8 @@ function setArt(el: HTMLElement, face: SavedDeck['face'] | undefined): void {
 /** saved decks' brackets, worked out by the engine once a run (a deck saved again is checked again) */
 const deckBrackets = new Map<string, BracketTag | null>();
 const bracketKey = (d: SavedDeck) => `${d.id}@${d.savedAt}`;
+/** decks are checked one after another */
+let bracketQueue: Promise<unknown> = Promise.resolve();
 
 /** how many decks the picker shows at once (three across, four down) */
 const PAGE = 12;
@@ -279,7 +281,7 @@ const LEVELS = [
 const levelOf = (b: BracketTag) => Math.max(2, b.level);
 
 /** The bracket's small badge, on the corner of a deck tile's art. */
-function badge(tile: HTMLElement, b: BracketTag | null | undefined): void {
+function bracketBadge(tile: HTMLElement, b: BracketTag | null | undefined): void {
   if (!b) return;
   const el = h('span', `deck-bracket lvl-${b.level}`, b.label);
   el.title = b.level <= 2 ? 'Bracket 1 or 2' : `Bracket ${b.level} · ${b.name}`;
@@ -382,6 +384,7 @@ export class DeckSetup {
           }
           const tile = this.choiceTile(choices[i], format);
           tile.classList.add('seat-deck');
+          void this.bracketFor(choices[i], format).then((b) => bracketBadge(tile, b));
           tile.title = 'Choose a deck';
           tile.onclick = async () => {
             const picked = await this.pick(format, choices[i]);
@@ -805,6 +808,33 @@ export class DeckSetup {
     return tile;
   }
 
+  /** A saved deck's bracket, asked of the engine the first time. */
+  private deckBracket(d: SavedDeck): Promise<BracketTag | null> {
+    const job = bracketQueue.then(async () => {
+      const key = bracketKey(d);
+      if (!deckBrackets.has(key)) deckBrackets.set(key, (await this.bridge.validateDeck(d.list, d.format, d.commanders)).bracket ?? null);
+      return deckBrackets.get(key)!;
+    });
+    bracketQueue = job.catch(() => {});
+    return job;
+  }
+
+  /** The bracket of what a seat holds (none for a random precon, or outside Commander). */
+  private async bracketFor(choice: SeatChoice, format: Format): Promise<BracketTag | null | undefined> {
+    if (format !== 'commander' || !choice) return null;
+    if (choice.startsWith(PRECON)) {
+      const name = choice.slice(PRECON.length);
+      const known = preconInfo(name)?.bracket;
+      if (known) return known;
+      // a precon remembered before precons had brackets: look it up again
+      const p = (await this.bridge.listPrecons(format)).find((x) => x.name === name);
+      if (p) rememberPrecon(p);
+      return p?.bracket;
+    }
+    const d = savedDecks().find((x) => x.id === choice);
+    return d && this.deckBracket(d);
+  }
+
   /** Deck picker for one seat: undefined = cancelled, null = random precon, else a saved deck id. */
   private pick(format: Format, current: SeatChoice): Promise<SeatChoice | undefined> {
     return new Promise((resolve) => {
@@ -876,7 +906,7 @@ export class DeckSetup {
             make: () => {
               const tile = this.choiceTile(id, format);
               tile.onclick = () => done(id);
-              badge(tile, bracket);
+              bracketBadge(tile, bracket);
               tile.classList.add('current');
               return tile;
             },
@@ -892,7 +922,7 @@ export class DeckSetup {
               const tile = this.deckTile(d, format);
               tile.classList.toggle('current', current === d.id);
               tile.onclick = () => done(d.id);
-              badge(tile, bracket);
+              bracketBadge(tile, bracket);
               const edit = h('button', 'deck-x', '✎');
               edit.title = 'Edit list';
               edit.onclick = async (e) => {
@@ -970,8 +1000,7 @@ export class DeckSetup {
         checking = true;
         for (const d of unknown) {
           if (closed) return;
-          const info = await this.bridge.validateDeck(d.list, format, d.commanders);
-          deckBrackets.set(bracketKey(d), info.bracket ?? null);
+          await this.deckBracket(d);
         }
         checking = false;
         if (!closed) {
@@ -1042,7 +1071,7 @@ export class DeckSetup {
           for (const p of hits.slice(from, from + 40)) {
             const tile = this.preconTile(p);
             tile.onclick = () => done(p);
-            badge(tile, p.bracket);
+            bracketBadge(tile, p.bracket);
             grid.append(tile);
           }
           if (hits.length > from + 40) {

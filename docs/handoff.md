@@ -22,6 +22,8 @@ below it are history and still-true reference.
 - The deck picker (`DeckSetup.pick`) badges each saved deck with its bracket, filters by it and shows 12 decks a
   page; random precon, precon browser, EDHREC and paste are a button row above. Saved decks are checked with
   `validateDeck` one at a time, once a run; precons carry their tag from `listPrecons` (`Brackets.tagOf`).
+  The setup screen's seat tiles carry the badge too (`bracketFor`). Card Bling's example card is
+  `ui/blingPreview.ts`: its own small renderer, disposed when the dialog closes.
 - Paste a Commander list on the setup screen and its bracket shows under it (`decks.ts` `bracketReport`), with the
   cards behind it: Game Changers, permanent fast mana among them, two-card combos, mass land denial, extra-turn
   cards, each with the bracket it calls for and why. At the table each name carries its tag: "Quill (B3)" on the

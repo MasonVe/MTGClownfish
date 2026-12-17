@@ -3901,3 +3901,66 @@ body.in-game .talk.show {
 .modal.bling .settings-row.off {
   opacity: 0.45;
 }
+
+/* Card Bling's example card, beside the choices */
+.modal.settings.bling .modal-panel {
+  width: min(980px, calc(100vw - 32px));
+}
+
+.bling-body {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 20px;
+  width: 100%;
+  min-height: 0;
+  flex: 0 1 auto;
+}
+
+.bling-body > .settings-rows {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.bling-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: center;
+  gap: 10px;
+}
+
+.bling-preview img,
+.bling-preview canvas {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+}
+
+/* the 3D canvas has room round the card for it to tilt: the printed picture is drawn to the same size */
+.bling-preview img {
+  width: 92%;
+  margin: 4% 0;
+  border-radius: 4.8% / 3.4%;
+}
+
+.bling-preview [hidden] {
+  display: none;
+}
+
+.bling-preview-note {
+  min-height: 2.6em;
+  text-align: center;
+}
+
+@media (max-width: 800px) {
+  .bling-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .bling-preview {
+    width: 200px;
+    justify-self: center;
+  }
+  .bling-body > .settings-rows {
+    overflow: visible;
+  }
+}
