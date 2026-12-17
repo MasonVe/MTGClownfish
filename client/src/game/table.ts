@@ -716,11 +716,25 @@ export class Table {
     this.placeAbilityCards(Math.max(duration, 0.3));
   }
 
-  /** Where the stack's top card goes for this window (see STACK_EDGE_PX, STACK_TOP), in the camera's units at its depth. */
+  /** The free room down the right of the window (set by the HUD's owner): below the badges there, above the prompt. */
+  stackRoom: ((leftPx: number) => { top: number; bottom: number }) | null = null;
+
+  /**
+   * Where the stack's top card goes for this window, in the camera's units at its depth: against the right edge
+   * (STACK_EDGE_PX), and centred in the room between the badges at the top right and the prompt below (STACK_TOP
+   * from the top, when there's no telling).
+   */
   private stackFrame(): StackFrame {
     const cam = this.stage.camera;
     const halfH = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * -STACK_FAN.anchor.z;
-    return { right: (1 - (2 * STACK_EDGE_PX) / window.innerWidth) * halfH * cam.aspect, top: (1 - 2 * STACK_TOP) * halfH };
+    const halfW = halfH * cam.aspect;
+    const w = window.innerWidth, h = window.innerHeight;
+    const right = (1 - (2 * STACK_EDGE_PX) / w) * halfW;
+    const cardW = ((CARD_W * STACK_FAN.scale) / (2 * halfW)) * w;
+    const cardH = ((CARD_H * STACK_FAN.scale) / (2 * halfH)) * h;
+    const room = this.stackRoom?.(w - STACK_EDGE_PX - cardW);
+    const topPx = room ? (room.top + room.bottom) / 2 - cardH / 2 : STACK_TOP * h;
+    return { right, top: (1 - (2 * topPx) / h) * halfH };
   }
 
   /** The whole Stack list opened or closed in the panel: the fan moves aside for it, or comes back. */

@@ -120,7 +120,33 @@ function localCardJson(state: CardState): any | null {
 
 async function makeFace(state: CardState): Promise<FaceAssets | null> {
   // Scryfall's card, or (none to be had) one from the game's own data
-  const json = (await cardJson(state)) ?? localCardJson(state);
+  return buildFace(state, (await cardJson(state)) ?? localCardJson(state));
+}
+
+const abilityFaces = new Map<string, Promise<FaceAssets | null>>();
+/**
+ * An ability or trigger on the stack drawn as a card of its source's: the source's frame, name and art, with the kind
+ * of ability in the type line and what it does in the text box (no cost, no power and toughness). Null when the
+ * source can't be drawn this way (a token, an effect, a layout the rebuilt cards don't draw).
+ */
+export function abilityFaceAssets(source: CardState, kind: string, text: string): Promise<FaceAssets | null> {
+  if (source.token || source.effect) return Promise.resolve(null);
+  const key = `${source.set ?? ''}|${source.cn ?? ''}|${source.name}|${kind}|${text}`;
+  if (!abilityFaces.has(key)) {
+    abilityFaces.set(key, (async () => {
+      const json = (await cardJson(source)) ?? localCardJson(source);
+      if (!json) return null;
+      // the face it comes from, as a card of its own
+      const faces: any[] = json.card_faces ?? [];
+      const f = faces.find((x) => plain(x.name) === plain(source.name)) ?? faces[0];
+      const one = f ? { ...json, ...f, layout: 'normal', card_faces: undefined, image_uris: f.image_uris ?? json.image_uris, colors: f.colors ?? json.colors } : { ...json, layout: 'normal' };
+      return buildFace({ ...source, name: one.name }, { ...one, mana_cost: '', type_line: kind, oracle_text: text, flavor_text: '', power: null, toughness: null, loyalty: null, defense: null });
+    })().catch((e) => { console.warn('ability face', source.name, e); return null; }));
+  }
+  return abilityFaces.get(key)!;
+}
+
+async function buildFace(state: CardState, json: any): Promise<FaceAssets | null> {
   if (!json || !LAYOUTS.has(json.layout)) return null;
   const card = cardFromJson(json);
   // the face shown: Forge names a double-faced card by the face that's up; an adventure is drawn whole

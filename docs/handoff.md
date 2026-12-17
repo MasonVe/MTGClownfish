@@ -294,10 +294,14 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   bottom middle, 0.85 behind it), like a hand of cards: each swings its top 5° further left (20° in all), all turned
   35° away, each 0.05 further back along their common facing so none cuts through another; 10 shown. Cards are 1.7x a
   battlefield card's size (`STACK_FAN.scale`; 2x left the prompt covering the top card's corner). The top card stands
-  against the right edge (24 CSS px in) with its top just under the badges along the top (20.5% down):
-  `Table.stackFrame`, worked out per window and relaid out on resize. A spell is its own card (it flies
+  against the right edge (24 CSS px in), centred in the room between the lowest badge reaching the right column
+  (its notes included) and the top of the prompt box (`Hud.stackRoom`, read at each layout; 20.5% down when there's
+  no telling): `Table.stackFrame`, relaid out on resize. The prompt box's height moves it a little between prompts. A spell is its own card (it flies
   in and stays; one that arrives unseen grows in place, `Table.intoStackFan`). An ability or trigger gets a card of its
-  own (`scene/abilityCard.ts`, drawn on a canvas: source's name and art, kind, text), coming out of its source when
+  own (`scene/abilityCard.ts`), drawn as a card of its source's in the look the source wears (`rebuilt/snapshot.ts`
+  `abilityStillUrl` → `face.ts` `abilityFaceAssets`: the source's Scryfall object with no cost or P/T, the kind in
+  the type line, the ability's text as rules text; Card Bling's finish when the source wears it, a plain frame
+  otherwise); a plainer canvas face until that's ready, or for tokens, coming out of its source when
   that's in sight; picking reports it as a negative id (`abilityPickId`), which `Input` doesn't click and `main.ts`'s
   hover turns into the source's zoom plus the ability's text. Hovering any card in the fan shows its targets.
   - No caption or labels on the fan (the user didn't want them). The panel is a tab (top 18%, right) only while the fan

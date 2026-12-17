@@ -1434,6 +1434,22 @@ export class Hud {
   /** Told when the whole Stack list opens or closes in the panel (the table's fan moves aside for it). */
   onStackList: ((open: boolean) => void) | null = null;
 
+  /**
+   * The free room down the right of the window from x = leftPx (CSS pixels), for the stack's top card: below any badge
+   * that reaches there (its notes, like commander damage, included) and above the prompt at the bottom right.
+   */
+  stackRoom(leftPx: number): { top: number; bottom: number } {
+    // under the row of Settings / Sound / Concede, at least
+    let top = 64;
+    for (const plate of this.plates.values()) {
+      if (plate.classList.contains('you-panel') || plate.classList.contains('gone')) continue;
+      const r = plate.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.right > leftPx) top = Math.max(top, r.bottom);
+    }
+    const p = this.promptBox.getBoundingClientRect();
+    return { top, bottom: p.height > 0 ? p.top : window.innerHeight - 260 };
+  }
+
   /** The stack's fan is showing on the table: the tab at the edge steps away (S still opens the whole list). */
   setStackFanShown(on: boolean): void {
     this.stackPanel.classList.toggle('fan-shown', on);

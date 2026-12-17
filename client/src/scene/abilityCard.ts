@@ -4,10 +4,13 @@ import { EDGE_GEO, FACE_GEO } from './cardMesh';
 import { OVERLAY_LAYER } from './stage';
 import { CANVAS_FONT, cardArtUrl, fit, frameColors, roundRect } from './textures';
 import { effectText, tidyMessage } from '../ui/stackText';
+import { abilityStillUrl } from '../rebuilt/snapshot';
 
 /**
  * An ability or trigger on the stack, as a card of its own in the stack's fan (Arena's StackMiniCDC): its source's
- * name and art, what kind of ability it is, and what it does. Our own face, drawn on a canvas.
+ * name and art, what kind of ability it is, and what it does. Drawn as a card of its source's, in the look the source
+ * wears (the rebuilt cards' renderer: rebuilt/snapshot.ts abilityStillUrl); until that's ready, or when the source
+ * can't be drawn so (a token), a plainer face drawn here on a canvas.
  */
 
 /** Picking an ability card reports this id (never a real card's): the Table maps it back to the stack item. */
@@ -28,6 +31,8 @@ export class AbilityCard {
   private readonly texture: THREE.CanvasTexture;
   private readonly canvas = document.createElement('canvas');
   private art: HTMLImageElement | null = null;
+  /** the face drawn as a card of its source's, once it's ready */
+  private still: THREE.Texture | null = null;
   private disposed = false;
 
   constructor(readonly item: StackItem, private source: CardState | undefined) {
@@ -37,7 +42,8 @@ export class AbilityCard {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 8;
     this.draw();
-    const front = new THREE.Mesh(FACE_GEO, new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false }));
+    const frontMat = new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false });
+    const front = new THREE.Mesh(FACE_GEO, frontMat);
     front.position.z = 0.011;
     const edge = new THREE.Mesh(EDGE_GEO, new THREE.MeshBasicMaterial({ color: '#0d0d10' }));
     this.meshes = [front, edge];
@@ -45,6 +51,26 @@ export class AbilityCard {
       m.userData.cardId = abilityPickId(item.id);
       m.layers.set(OVERLAY_LAYER);
       this.root.add(m);
+    }
+    // as a card of its source's, in the look the source wears
+    if (source?.visible !== false && source) {
+      void abilityStillUrl(source, this.kind, this.text).then((url) => {
+        if (!url || this.disposed) return;
+        const img = new Image();
+        img.onload = () => {
+          if (this.disposed) return;
+          const t = new THREE.Texture(img);
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.anisotropy = 8;
+          t.needsUpdate = true;
+          this.still = t;
+          frontMat.map = t;
+          // (its corners are rounded in the picture itself)
+          frontMat.alphaTest = 0.5;
+          frontMat.needsUpdate = true;
+        };
+        img.src = url;
+      });
     }
     if (source?.visible !== false && source) {
       void cardArtUrl(source).then((url) => {
@@ -138,6 +164,7 @@ export class AbilityCard {
     this.disposed = true;
     this.root.removeFromParent();
     this.texture.dispose();
+    this.still?.dispose();
     for (const m of this.meshes) (m.material as THREE.Material).dispose();
   }
 }

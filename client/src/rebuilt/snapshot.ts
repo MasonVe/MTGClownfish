@@ -13,7 +13,7 @@ import type { CardState } from '../protocol';
 import { settings } from '../settings';
 import { cardImageUrl, cardZoomUrl, setOfflineFace } from '../scene/textures';
 import { BLING_OWNER } from './common.js';
-import { faceAssets, faceMaterial, showFace, type Look } from './face';
+import { abilityFaceAssets, faceAssets, faceMaterial, showFace, type FaceAssets, type Look } from './face';
 
 const W = 672;
 const H = 936;
@@ -58,9 +58,24 @@ setOfflineFace((card) => still(card, { finish: 'none', on: 'card', frame: 'borde
 
 function still(card: CardState, look: Look): Promise<string | null> {
   const key = `${card.set ?? ''}|${card.cn ?? ''}|${card.name}|${look.finish}|${look.on}|${look.frame}`;
+  return render(key, card.name, () => faceAssets(card), look);
+}
+
+/**
+ * An ability or trigger on the stack as a card of its source's, in the look its source wears: the player's Card Bling
+ * when the source wears it, a plain printed frame otherwise (null: the source can't be drawn so).
+ */
+export function abilityStillUrl(source: CardState, kind: string, text: string): Promise<string | null> {
+  const look: Look = wearsBling(source) ? { finish: settings.cardFinish, on: settings.cardFinishOn, frame: settings.cardFrame } : { finish: 'none', on: 'card', frame: 'bordered' };
+  const key = `ability|${source.set ?? ''}|${source.cn ?? ''}|${source.name}|${kind}|${text}|${look.finish}|${look.on}|${look.frame}`;
+  return render(key, source.name, () => abilityFaceAssets(source, kind, text), look);
+}
+
+function render(key: string, name: string | undefined, assets: () => Promise<FaceAssets | null>, look: Look): Promise<string | null> {
   if (!stills.has(key)) {
+    const card = { name };
     const job = (async () => {
-      const a = await faceAssets(card);
+      const a = await assets();
       if (!a || !renderer) return null;
       // its depth and plate, if they come soon (a card seen before has them at once)
       await Promise.race([a.ready, new Promise((r) => setTimeout(r, 4000))]);
