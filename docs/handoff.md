@@ -60,6 +60,26 @@ the same now; `0003`'s preview card is The Noble Serpent (its real name); `0006`
 asks "Choose an ability" for alternative costs (Dash, Evoke, Bestow…); the keyword tests answer it. All **142**
 keyword tests passed after the update.
 
+**Card art kept on this machine** (2026-12-16, after Scryfall went offline for maintenance and every card showed a
+stand-in face):
+- `client/public/card-cache-sw.js`, a service worker registered in `main.ts`: images and symbols
+  (`cards.scryfall.io`, `svgs.scryfall.io`) cache-first in Cache Storage `card-art-v1` (fetched as CORS, so the copy
+  is readable and not quota-padded); Scryfall API GETs network-first with the kept copy on failure or an error status
+  (`scryfall-api-v1`). Oldest tenth of the images go when the origin passes 4 GB. Storage is asked to persist.
+- The batched lookups are a POST, so `scene/textures.ts` keeps each card's Scryfall object itself (`card-lookups-v1`,
+  keyed by `keyOf`, prices/legalities/links dropped) and reads it back before asking Scryfall (`resolveCard`).
+- `keepDeckImages` (called from `main.ts` at `starting`, every deck the player may know) resolves every card and
+  fetches its normal, large and art images three at a time in the background, so a deck played once needs no Scryfall.
+- A card with no art at all (never seen, Scryfall down) is drawn by the rebuilt-card renderer from the game's own card
+  data (`rebuilt/face.ts` `localCardJson`: name, cost, type, Forge's rules text, P/T, colours; no art, a black window),
+  plainly (no finish), as a still (`rebuilt/snapshot.ts`, registered with `setOfflineFace`); used for the table texture,
+  the zoom and previews. Tokens, effects and unusual layouts keep the plain stand-in (`drawnFace`). Symbols fall back to
+  their letters when the symbol list can't be had.
+- Origins: the app is always `http://127.0.0.1:7780` (its own cache); dev servers each have theirs.
+- Tested with a stand-in Scryfall over CDP (`Fetch` at the browser level, service worker included; mind that a
+  `*scryfall*` pattern also catches `src/rebuilt/scryfall.js`): lookups and images kept, then with every Scryfall
+  request failing a reload showed every card with no requests at all.
+
 **Card Bling / rebuilt cards** (in `main` since 2026-12-16):
 - Start-screen chip "Card Bling" (with a BETA pill): Printed (Scryfall images, the default) or 3D cards rebuilt
   from card data (`client/src/rebuilt/`), with a finish, a frame style and matching sleeves. Only your own cards

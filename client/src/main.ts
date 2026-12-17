@@ -1,6 +1,7 @@
 import { holdForWarmUp, startWarmUp, warmUpStatus } from './cards/warmup';
 import { BLING_OWNER } from './rebuilt/common.js';
 import { setSnapshotRenderer } from './rebuilt/snapshot';
+import { keepDeckImages } from './scene/textures';
 import { fullControl, onStops, setFullControl, setStop, stopsNow } from './stops';
 import './style.css';
 import './theme.css';
@@ -29,6 +30,10 @@ import { askName, joinScreen, LobbyView, onlineChooser } from './ui/lobby';
 const stage = new Stage(document.getElementById('stage') as HTMLCanvasElement);
 // the previews of your 3D cards (the zoom, the stack) are stills drawn by the table's renderer
 setSnapshotRenderer(stage.renderer);
+// card art kept on this machine, so cards seen before still show when Scryfall is down (public/card-cache-sw.js),
+// and kept for good rather than cleared when the disk runs short
+if ('serviceWorker' in navigator) void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}card-cache-sw.js`).catch(() => {});
+void navigator.storage?.persist?.().catch(() => false);
 const table = new Table(stage);
 const hud = new Hud();
 // arrows aimed at a player end on their badge, wherever the HUD has put it
@@ -361,6 +366,8 @@ async function handle(msg: ServerMsg): Promise<void> {
       // the rebuilt cards' art: prepared from now, while Forge sets the table
       // the art's depth and clean plates, for Card Bling's 3D cards (printed cards need none of it)
       startWarmUp(settings.cardStyle === '3d' ? msg.art?.filter((d) => d.own) : undefined);
+      // every card in the decks kept on this machine ahead of play (in the background), so they show without Scryfall
+      keepDeckImages((msg.art ?? []).flatMap((d) => d.cards));
       shuffling = `Shuffling up…\n${msg.decks.join('  vs  ')}`;
       break;
     case 'gameStarted':

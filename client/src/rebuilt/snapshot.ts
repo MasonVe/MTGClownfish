@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import type { CardState } from '../protocol';
 import { settings } from '../settings';
-import { cardImageUrl, cardZoomUrl } from '../scene/textures';
+import { cardImageUrl, cardZoomUrl, setOfflineFace } from '../scene/textures';
 import { BLING_OWNER } from './common.js';
 import { faceAssets, faceMaterial, showFace, type Look } from './face';
 
@@ -47,6 +47,16 @@ const stills = new Map<string, Promise<string | null>>();
 /** The still of a card's 3D face in the current look (null: it has none; it stays printed). */
 export function stillUrl(card: CardState): Promise<string | null> {
   const look: Look = { finish: settings.cardFinish, on: settings.cardFinishOn, frame: settings.cardFrame };
+  return still(card, look);
+}
+
+/**
+ * A card Scryfall has no art for (never seen here, and Scryfall down) drawn as the rebuilt cards draw it, plainly (no
+ * finish), from the game's own card data: a proper frame with its name, cost, type and words, only the picture missing.
+ */
+setOfflineFace((card) => still(card, { finish: 'none', on: 'card', frame: 'bordered' }));
+
+function still(card: CardState, look: Look): Promise<string | null> {
   const key = `${card.set ?? ''}|${card.cn ?? ''}|${card.name}|${look.finish}|${look.on}|${look.frame}`;
   if (!stills.has(key)) {
     const job = (async () => {

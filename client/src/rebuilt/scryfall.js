@@ -121,7 +121,8 @@ export function loadImage(url) {
 
 /** Every symbol used in these strings ("{2}{R}", rules text), loaded, by its text ("{2}") */
 export async function symbolImages(...texts) {
-  const m = await symbols();
+  // (no list to be had: Scryfall down and none kept: every symbol drawn as its letters)
+  const m = await symbols().catch(() => new Map());
   const want = new Set();
   for (const t of texts) for (const s of t.match(/\{[^}]+\}/g) ?? []) want.add(s);
   const out = new Map();

@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 import type { CardState } from '../protocol';
 import type { CardFinish, CardFinishOn, CardFrame } from '../settings';
-import { cardJson } from '../scene/textures';
+import { cardJson, cleanText } from '../scene/textures';
 import { depthOf, ensurePlate, loadImage, plateOf, subjectThreshold, type Depth } from '../cards/prepare';
 import { cardFromJson, setIcon, symbolImages } from './scryfall.js';
 import { facePanels, layoutKind } from './layout.js';
@@ -90,8 +90,37 @@ function inksFor(panel: any, kind: any, fullArt: boolean) {
   return light ? { name: '#121010', rules: '#121010' } : { name: '#f4efe4', rules: '#121010', shadow: true };
 }
 
+/**
+ * A card object in Scryfall's shape from the game's own card data (Forge's), for a card Scryfall has nothing for here
+ * (never seen, and Scryfall down): its name, cost, type line, rules text, power and toughness, colours. No art.
+ */
+function localCardJson(state: CardState): any | null {
+  if (!state.name || !state.typeLine) return null;
+  const colors = [...new Set((state.colors ?? '').toUpperCase().replace(/[^WUBRG]/g, ''))];
+  const body = /Creature|Vehicle/.test(state.typeLine);
+  return {
+    layout: 'normal',
+    name: state.name,
+    mana_cost: state.manaCost ?? '',
+    type_line: state.typeLine.replace(/\s+-\s+/, ' — '),
+    oracle_text: (state.text ?? '').split(/\r?\n/).map((l) => cleanText(l)).filter(Boolean).join('\n'),
+    flavor_text: '',
+    power: body && state.basePower != null ? String(state.basePower) : body && state.power != null ? String(state.power) : null,
+    toughness: body && state.baseToughness != null ? String(state.baseToughness) : body && state.toughness != null ? String(state.toughness) : null,
+    loyalty: state.loyalty ?? null,
+    colors,
+    rarity: 'common',
+    set: (state.set ?? '').toLowerCase(),
+    collector_number: state.cn ?? '',
+    frame: '2015',
+    lang: 'en',
+    artist: '',
+  };
+}
+
 async function makeFace(state: CardState): Promise<FaceAssets | null> {
-  const json = await cardJson(state);
+  // Scryfall's card, or (none to be had) one from the game's own data
+  const json = (await cardJson(state)) ?? localCardJson(state);
   if (!json || !LAYOUTS.has(json.layout)) return null;
   const card = cardFromJson(json);
   // the face shown: Forge names a double-faced card by the face that's up; an adventure is drawn whole

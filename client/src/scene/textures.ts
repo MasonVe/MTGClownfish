@@ -12,6 +12,10 @@ if (typeof document !== 'undefined' && document.fonts) {
 /**
  * Card art from Scryfall. Unknown cards are resolved in batches through /cards/collection (75 per call,
  * spaced to respect Scryfall's rate guidance); images then come straight from the CDN.
+ *
+ * Everything is kept on this machine, so a card seen once still shows when Scryfall is down: each card's lookup here
+ * (Cache Storage, `card-lookups-v1`), its images and symbols by the service worker (public/card-cache-sw.js). A card
+ * never seen, with Scryfall down, is drawn from the game's own card data (setOfflineFace) rather than left blank.
  */
 
 interface Resolved {
@@ -23,6 +27,8 @@ interface Resolved {
 }
 
 const resolved = new Map<string, Resolved | null>();
+/** lookups under way: looking in what's kept first, then (if need be) waiting for a Scryfall batch */
+const resolving = new Map<string, Promise<Resolved | null>>();
 const pending = new Map<string, { card: CardState; waiters: ((r: Resolved | null) => void)[] }>();
 const textureCache = new Map<string, Promise<THREE.Texture>>();
 let flushTimer: number | null = null;
@@ -85,6 +91,7 @@ async function flush(): Promise<void> {
     if (match) {
       const r = pickImages(match, card.name);
       resolved.set(k, r);
+      if (r) keepLookup(k, match);
       waiters.forEach((w) => w(r));
     } else {
       misses.push(entry);
@@ -105,6 +112,7 @@ async function flush(): Promise<void> {
     // a token is either a copy of a real card (Offspring, clones: same name) or a token printing
     if (!r && !card.effect) r = card.token ? ((await byName(card.name)) ?? (await byTokenName(card.name))) : await byName(card.name);
     resolved.set(k, r);
+    if (r) keepLookup(k, r.raw);
     waiters.forEach((w) => w(r));
   }
   if (pending.size) flushTimer = window.setTimeout(flush, 0);
@@ -161,12 +169,99 @@ async function byTokenName(name: string): Promise<Resolved | null> {
 export function resolveCard(card: CardState): Promise<Resolved | null> {
   const k = keyOf(card);
   if (resolved.has(k)) return Promise.resolve(resolved.get(k)!);
-  return new Promise((resolve) => {
-    const p = pending.get(k);
-    if (p) p.waiters.push(resolve);
-    else pending.set(k, { card, waiters: [resolve] });
-    if (flushTimer === null) flushTimer = window.setTimeout(flush, 30);
-  });
+  let job = resolving.get(k);
+  if (!job) {
+    job = (async () => {
+      // kept from an earlier session: no need to ask Scryfall at all
+      const raw = await keptLookup(k);
+      const kept = raw ? pickImages(raw, card.name) : null;
+      if (kept) {
+        resolved.set(k, kept);
+        return kept;
+      }
+      return new Promise<Resolved | null>((resolve) => {
+        const p = pending.get(k);
+        if (p) p.waiters.push(resolve);
+        else pending.set(k, { card, waiters: [resolve] });
+        if (flushTimer === null) flushTimer = window.setTimeout(flush, 30);
+      });
+    })();
+    resolving.set(k, job);
+    void job.finally(() => resolving.delete(k));
+  }
+  return job;
+}
+
+// ---- kept lookups ---------------------------------------------------------------------------------
+
+const LOOKUPS = 'card-lookups-v1';
+let lookupStore: Promise<Cache | null> | null = null;
+function lookups(): Promise<Cache | null> {
+  // (Cache Storage needs a secure context: 127.0.0.1 and localhost are; elsewhere nothing is kept)
+  lookupStore ??= typeof caches === 'undefined' ? Promise.resolve(null) : caches.open(LOOKUPS).catch(() => null);
+  return lookupStore;
+}
+const lookupUrl = (k: string) => `${location.origin}/__card-lookup/${encodeURIComponent(k)}`;
+
+/** Scryfall's card object for this card, as kept from an earlier lookup (null: never looked up here). */
+async function keptLookup(k: string): Promise<any | null> {
+  try {
+    const res = await (await lookups())?.match(lookupUrl(k));
+    return res ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Without what nothing here reads (prices, legalities, links): a card object is a third the size then. */
+const UNUSED = ['prices', 'legalities', 'purchase_uris', 'related_uris', 'games', 'finishes', 'set_uri', 'set_search_uri', 'scryfall_set_uri', 'rulings_uri', 'prints_search_uri', 'uri', 'scryfall_uri', 'preview'];
+
+function keepLookup(k: string, raw: any): void {
+  if (!raw) return;
+  const slim = { ...raw };
+  for (const key of UNUSED) delete slim[key];
+  void lookups().then((c) => c?.put(lookupUrl(k), new Response(JSON.stringify(slim), { headers: { 'Content-Type': 'application/json' } }))).catch(() => {});
+}
+
+/**
+ * Keeps every card in these decks on this machine ahead of play: its lookup, and its images (the service worker keeps
+ * them as they're fetched). Quietly, a few at a time, in the background; a card kept already costs nothing.
+ */
+export function keepDeckImages(cards: { name: string; set?: string; cn?: string | null }[]): void {
+  const queue: string[] = [];
+  let running = 0;
+  const next = () => {
+    while (running < 3 && queue.length) {
+      const url = queue.shift()!;
+      running++;
+      void fetch(url, { mode: 'cors', credentials: 'omit' }).then((r) => r.blob()).catch(() => null).finally(() => {
+        running--;
+        next();
+      });
+    }
+  };
+  for (const c of cards) {
+    if (!c.name) continue;
+    void resolveCard({ name: c.name, set: c.set, cn: c.cn } as unknown as CardState).then((r) => {
+      if (!r) return;
+      for (const url of new Set([r.normal, r.large, r.art])) queue.push(url);
+      next();
+    });
+  }
+}
+
+/** Draws a card that has no Scryfall art (never seen, Scryfall down) from the game's own card data: set by the rebuilt cards. */
+let offlineFace: ((card: CardState) => Promise<string | null>) | null = null;
+export function setOfflineFace(fn: (card: CardState) => Promise<string | null>): void {
+  offlineFace = fn;
+}
+const offlineFaces = new Map<string, Promise<string | null>>();
+/** The card drawn from its own data (null: it can't be: a token, an effect, an unusual layout). */
+export function offlineFaceUrl(card: CardState): Promise<string | null> {
+  if (!offlineFace || !card.name) return Promise.resolve(null);
+  const k = keyOf(card);
+  if (!offlineFaces.has(k)) offlineFaces.set(k, offlineFace(card).catch(() => null));
+  return offlineFaces.get(k)!;
 }
 
 function loadTexture(url: string): Promise<THREE.Texture> {
@@ -198,13 +293,22 @@ export async function cardFaceTexture(card: CardState): Promise<THREE.Texture> {
       /* fall through to the drawn face */
     }
   }
+  // no art to be had: the card drawn from its own data, as the rebuilt cards draw it (else the plain stand-in)
+  const offline = await offlineFaceUrl(card);
+  if (offline) {
+    try {
+      return await loadTexture(offline);
+    } catch {
+      /* the plain stand-in */
+    }
+  }
   return drawnFace(card);
 }
 
 /** The image the 3D card already uses (so it's in the browser cache and shows instantly). */
 export async function cardImageUrl(card: CardState): Promise<string | null> {
   const r = await resolveCard(card);
-  return r?.normal ?? null;
+  return r?.normal ?? (await offlineFaceUrl(card));
 }
 
 /** Just the illustration, for deck tiles. */
@@ -221,7 +325,7 @@ export async function cardJson(card: CardState): Promise<any | null> {
 
 export async function cardZoomUrl(card: CardState): Promise<string | null> {
   const r = await resolveCard(card);
-  return r?.large ?? null;
+  return r?.large ?? (await offlineFaceUrl(card));
 }
 
 // ---- generated faces ----------------------------------------------------------------------------
@@ -291,7 +395,7 @@ export function frameColors(colors: string | undefined): [string, string] {
 }
 
 /** Rules text as printed: without the engine's ids ("(93)") and its notes about what an effect remembers. */
-function cleanText(text: string): string {
+export function cleanText(text: string): string {
   return text.split(/\r?\n/).map((l) => l.replace(/\s*\(\d+\)/g, '').trim())
     .filter((l, i, all) => l && !/^(Remembered|Imprinted|Chosen [a-z]+|Exiled):?/i.test(l) && !/^(Remembered|Imprinted):?$/i.test(all[i - 1] ?? '')).join(' ');
 }
