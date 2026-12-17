@@ -1,16 +1,20 @@
 import * as THREE from 'three';
 import type { CardState, StackItem } from '../protocol';
-import { EDGE_GEO, FACE_GEO } from './cardMesh';
+import { onSettings, type Settings } from '../settings';
+import { EDGE_GEO, FACE_GEO, foilMaterial } from './cardMesh';
 import { OVERLAY_LAYER } from './stage';
-import { CANVAS_FONT, cardArtUrl, fit, frameColors, roundRect } from './textures';
+import { CANVAS_FONT, cardBackTexture, cardFaceTexture, fit, roundRect } from './textures';
 import { effectText, tidyMessage } from '../ui/stackText';
-import { abilityStillUrl } from '../rebuilt/snapshot';
+import { abilityFaceAssets, faceMaterial, releaseFace, showFace } from '../rebuilt/face';
+import { SLEEVE_FOR_FINISH, sleeveMaterial } from '../rebuilt/sleeve.js';
+import { CLOCK } from '../rebuilt/common.js';
+import { wearsBling } from '../rebuilt/snapshot';
 
 /**
- * An ability or trigger on the stack, as a card of its own in the stack's fan (Arena's StackMiniCDC): its source's
- * name and art, what kind of ability it is, and what it does. Drawn as a card of its source's, in the look the source
- * wears (the rebuilt cards' renderer: rebuilt/snapshot.ts abilityStillUrl); until that's ready, or when the source
- * can't be drawn so (a token), a plainer face drawn here on a canvas.
+ * An ability or trigger on the stack, as a card of its own in the stack's fan (Arena's StackMiniCDC). It looks as its
+ * source does on the table: a printed source shows its printed image (its foil too), with what kind of ability this is
+ * and what it does on a plate over the text box; a source wearing Card Bling is the same live 3D card, with the frame,
+ * finish and art, its type line and text box carrying the ability instead.
  */
 
 /** Picking an ability card reports this id (never a real card's): the Table maps it back to the stack item. */
@@ -28,11 +32,19 @@ const H = 680;
 export class AbilityCard {
   readonly root = new THREE.Group();
   readonly meshes: THREE.Mesh[];
+  private readonly front: THREE.Mesh;
+  private readonly frontMat = new THREE.MeshBasicMaterial({ map: cardBackTexture(), toneMapped: false });
+  /** the ability written over the printed face (the 3D face carries it itself) */
+  private readonly plate: THREE.Mesh;
   private readonly texture: THREE.CanvasTexture;
   private readonly canvas = document.createElement('canvas');
-  private art: HTMLImageElement | null = null;
-  /** the face drawn as a card of its source's, once it's ready */
-  private still: THREE.Texture | null = null;
+  private foil: THREE.Mesh | null = null;
+  /** Card Bling's face, or its sleeve for a face-down source */
+  private rebuilt: THREE.ShaderMaterial | null = null;
+  private sleeve: THREE.ShaderMaterial | null = null;
+  private readonly dissolve = { uDissolve: { value: 0 }, uEdge: { value: new THREE.Color() }, uPhase: { value: 0 } };
+  private lookKey = '';
+  private readonly unsubSettings: () => void;
   private disposed = false;
 
   constructor(readonly item: StackItem, private source: CardState | undefined) {
@@ -42,49 +54,69 @@ export class AbilityCard {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 8;
     this.draw();
-    const frontMat = new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false });
-    const front = new THREE.Mesh(FACE_GEO, frontMat);
-    front.position.z = 0.011;
+    this.front = new THREE.Mesh(FACE_GEO, this.frontMat);
+    this.front.position.z = 0.011;
+    // (the 3D materials' shimmer runs on the one clock)
+    this.front.onBeforeRender = () => { CLOCK.value = performance.now() / 1000; };
+    this.plate = new THREE.Mesh(FACE_GEO, new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, depthWrite: false, toneMapped: false }));
+    this.plate.position.z = 0.0118;
+    this.plate.renderOrder = 2;
     const edge = new THREE.Mesh(EDGE_GEO, new THREE.MeshBasicMaterial({ color: '#0d0d10' }));
-    this.meshes = [front, edge];
-    for (const m of this.meshes) {
-      m.userData.cardId = abilityPickId(item.id);
-      m.layers.set(OVERLAY_LAYER);
-      this.root.add(m);
+    this.meshes = [this.front, edge, this.plate];
+    for (const m of this.meshes) this.add(m);
+    this.unsubSettings = onSettings((st) => this.dress(st));
+  }
+
+  private add(m: THREE.Mesh): void {
+    m.userData.cardId = abilityPickId(this.item.id);
+    m.layers.set(OVERLAY_LAYER);
+    this.root.add(m);
+  }
+
+  /** The face in the look the source wears now (by the same rules as the card on the table: CardObject.update). */
+  private dress(st: Readonly<Settings>): void {
+    const key = `${st.cardStyle}|${st.cardFinish}|${st.cardFrame}|${st.cardFinishOn}`;
+    if (key === this.lookKey) return;
+    this.lookKey = key;
+    const source = this.source;
+    const shown = !!source && source.visible !== false && (!source.faceDown || (!!source.peek && source.zone === 'Exile'));
+    const bling = !!source && wearsBling({ ...source, visible: true, faceDown: false });
+    this.front.material = this.frontMat;
+    this.plate.visible = true;
+    if (this.rebuilt) releaseFace(this.rebuilt);
+    const foil = shown && !bling ? source!.foil : undefined;
+    if (foil && !this.foil) {
+      this.foil = new THREE.Mesh(FACE_GEO, foilMaterial(foil === 'etched'));
+      this.foil.position.z = 0.0115;
+      this.foil.renderOrder = 1;
+      this.add(this.foil);
+      this.meshes.push(this.foil);
     }
-    // as a card of its source's, in the look the source wears
-    if (source?.visible !== false && source) {
-      void abilityStillUrl(source, this.kind, this.text).then((url) => {
-        if (!url || this.disposed) return;
-        const img = new Image();
-        img.onload = () => {
-          if (this.disposed) return;
-          const t = new THREE.Texture(img);
-          t.colorSpace = THREE.SRGBColorSpace;
-          t.anisotropy = 8;
-          t.needsUpdate = true;
-          this.still = t;
-          frontMat.map = t;
-          // (its corners are rounded in the picture itself)
-          frontMat.alphaTest = 0.5;
-          frontMat.needsUpdate = true;
-        };
-        img.src = url;
-      });
+    if (this.foil) this.foil.visible = !!foil;
+    if (!shown) {
+      if (!bling) return;
+      const kind = SLEEVE_FOR_FINISH[st.cardFinish];
+      this.sleeve ??= sleeveMaterial(this.dissolve, kind) as THREE.ShaderMaterial;
+      this.sleeve.uniforms.uKind.value = kind;
+      this.sleeve.toneMapped = false;
+      this.front.material = this.sleeve;
+      return;
     }
-    if (source?.visible !== false && source) {
-      void cardArtUrl(source).then((url) => {
-        if (!url || this.disposed) return;
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          if (this.disposed) return;
-          this.art = img;
-          this.draw();
-        };
-        img.src = url;
-      });
-    }
+    void cardFaceTexture(source!).then((tex) => {
+      if (this.disposed) return;
+      this.frontMat.map = tex;
+      this.frontMat.needsUpdate = true;
+    });
+    if (!bling) return;
+    void abilityFaceAssets(source!, this.kind, this.text).then((a) => {
+      // (none for a token or an unusual layout: it stays printed, as its source does)
+      if (!a || this.disposed || this.lookKey !== key) return;
+      this.rebuilt ??= faceMaterial(this.dissolve);
+      this.rebuilt.toneMapped = false;
+      showFace(this.rebuilt, a, { finish: st.cardFinish, on: st.cardFinishOn, frame: st.cardFrame });
+      this.front.material = this.rebuilt;
+      this.plate.visible = false;
+    });
   }
 
   /** The source's name as it reads on the stack ("Llanowar Elves", or the start of Forge's text). */
@@ -100,60 +132,33 @@ export class AbilityCard {
     return effectText(tidyMessage(this.item.text), this.source?.name ?? '');
   }
 
+  /** The plate over the printed card's text box (the rest of the card left to show): the kind, and what it does. */
   private draw(): void {
     const g = this.canvas.getContext('2d')!;
     g.clearRect(0, 0, W, H);
-    const [light, dark] = frameColors(this.source?.colors);
-    roundRect(g, 0, 0, W, H, 26);
-    g.fillStyle = '#111';
+    const x = 30, y = 418, w = W - 60, h = 212;
+    roundRect(g, x, y, w, h, 12);
+    g.fillStyle = '#0e0c18';
     g.fill();
-    const grad = g.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, light);
-    grad.addColorStop(1, dark);
-    roundRect(g, 14, 14, W - 28, H - 28, 16);
-    g.fillStyle = grad;
-    g.fill();
-    // the art, shorter than a card's: an ability is mostly its words
-    const ax = 34, ay = 84, aw = W - 68, ah = 220;
-    g.save();
-    g.beginPath();
-    g.rect(ax, ay, aw, ah);
-    g.clip();
-    g.fillStyle = 'rgba(0,0,0,0.35)';
-    g.fillRect(ax, ay, aw, ah);
-    if (this.art) {
-      const img = this.art;
-      const s = Math.max(aw / img.width, ah / img.height);
-      g.drawImage(img, ax + (aw - img.width * s) / 2, ay + (ah - img.height * s) / 2, img.width * s, img.height * s);
-    }
-    g.restore();
-    // name and kind
-    g.fillStyle = 'rgba(245,240,225,0.94)';
-    roundRect(g, 26, 28, W - 52, 46, 10);
-    g.fill();
-    g.fillStyle = '#111';
-    g.font = `600 26px ${CANVAS_FONT}`;
-    g.fillText(fit(g, this.name, W - 90), 40, 60);
-    g.fillStyle = 'rgba(245,240,225,0.94)';
-    roundRect(g, 26, 314, W - 52, 40, 10);
-    g.fill();
-    g.fillStyle = '#111';
-    g.font = `600 20px ${CANVAS_FONT}`;
-    g.fillText(this.kind, 40, 341);
-    // what it does, as large as fits
-    const tx = 34, ty = 364, tw = W - 68, th = H - 364 - 34;
-    g.fillStyle = 'rgba(250,247,238,0.96)';
-    g.fillRect(tx, ty, tw, th);
-    g.fillStyle = '#1d1d1d';
+    g.lineWidth = 3;
+    g.strokeStyle = '#a064ff';
+    g.stroke();
+    g.fillStyle = '#c9a8ff';
+    g.font = `600 24px ${CANVAS_FONT}`;
+    // (a face-down or cardless source has nothing printed to name it)
+    const named = this.source && this.source.visible !== false && !this.source.faceDown;
+    g.fillText(fit(g, named ? this.kind : `${this.kind} · ${this.name}`, w - 32), x + 16, y + 34);
+    g.fillStyle = '#f7f2e8';
     const text = this.text || this.name;
-    for (let size = 26; size >= 14; size -= 2) {
+    const th = h - 52;
+    for (let size = 30; size >= 16; size -= 2) {
       g.font = `500 ${size}px ${CANVAS_FONT}`;
-      const lh = Math.round(size * 1.22);
-      const lines = wrapLines(g, text, tw - 28);
-      if (lines.length * lh <= th - 20 || size === 14) {
-        const shown = lines.slice(0, Math.floor((th - 20) / lh));
-        if (shown.length < lines.length) shown[shown.length - 1] = fit(g, shown[shown.length - 1] + '…', tw - 28);
-        shown.forEach((l, i) => g.fillText(l, tx + 14, ty + 12 + size + i * lh));
+      const lh = Math.round(size * 1.18);
+      const lines = wrapLines(g, text, w - 32);
+      if (lines.length * lh <= th - 8 || size === 16) {
+        const shown = lines.slice(0, Math.floor((th - 8) / lh));
+        if (shown.length < lines.length) shown[shown.length - 1] = fit(g, shown[shown.length - 1] + '…', w - 32);
+        shown.forEach((l, i) => g.fillText(l, x + 16, y + 46 + size + i * lh));
         break;
       }
     }
@@ -162,10 +167,13 @@ export class AbilityCard {
 
   dispose(): void {
     this.disposed = true;
+    this.unsubSettings();
     this.root.removeFromParent();
     this.texture.dispose();
-    this.still?.dispose();
-    for (const m of this.meshes) (m.material as THREE.Material).dispose();
+    if (this.rebuilt) releaseFace(this.rebuilt);
+    // (the printed and back textures are the table's, shared: only the materials go)
+    for (const m of [this.frontMat, this.rebuilt, this.sleeve]) m?.dispose();
+    for (const m of this.meshes) if (m !== this.front) (m.material as THREE.Material).dispose();
   }
 }
 

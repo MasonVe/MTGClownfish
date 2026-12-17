@@ -418,6 +418,8 @@ export class Hud {
     this.root.append(menu, this.viewBarEl);
 
     window.addEventListener('resize', () => this.placeStack());
+    // the prompt grew or shrank: the table's stack fan keeps clear of it
+    new ResizeObserver(() => this.onPromptSize?.()).observe(this.promptBox);
     window.addEventListener('keydown', (e) => {
       // typing a deck name or list mustn't trigger shortcuts (an "m" used to mute everything)
       if ((e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return;
@@ -1449,6 +1451,9 @@ export class Hud {
     const p = this.promptBox.getBoundingClientRect();
     return { top, bottom: p.height > 0 ? p.top : window.innerHeight - 260 };
   }
+
+  /** Told when the prompt at the bottom right changes size. */
+  onPromptSize: (() => void) | null = null;
 
   /** The stack's fan is showing on the table: the tab at the edge steps away (S still opens the whole list). */
   setStackFanShown(on: boolean): void {

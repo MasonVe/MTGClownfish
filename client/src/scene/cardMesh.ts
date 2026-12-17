@@ -336,7 +336,7 @@ function addDissolve(mat: THREE.MeshStandardMaterial, uniforms: { uDissolve: { v
  * angle it's seen at, a bright band sweeping slowly over it; etched foil is a fainter silver-gold shimmer with a
  * fine grain, as the real finish is.
  */
-function foilMaterial(etched: boolean): THREE.ShaderMaterial {
+export function foilMaterial(etched: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { uTime: { value: Math.random() * 20 }, uStrength: { value: 1 }, uEtched: { value: etched ? 1 : 0 } },
     transparent: true,

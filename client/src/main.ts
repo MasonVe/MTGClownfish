@@ -40,6 +40,7 @@ const hud = new Hud();
 table.badgeAt = (id) => hud.badgeCenter(id);
 // the stack's fan sits between the badges at the top right and the prompt below
 table.stackRoom = (leftPx) => hud.stackRoom(leftPx);
+hud.onPromptSize = () => table.replaceStack();
 // tethers from a spell or ability on the Stack start at its card in the panel; hovering one shows its targets
 table.stackAt = (itemId) => hud.stackAnchor(itemId);
 table.poolAt = (pid, color) => hud.poolPip(pid, color);

@@ -716,13 +716,27 @@ export class Table {
     this.placeAbilityCards(Math.max(duration, 0.3));
   }
 
+  /** The room for the stack's fan changed: its cards move together (nothing else does). */
+  replaceStack(): void {
+    if (!this.state?.stack.length) return;
+    const fan = stackFanLayout(this.state.stack, this.stackDocked, this.stackFrame());
+    for (const item of this.state.stack) {
+      const p = fan.get(item.id);
+      const obj = !isAbilityItem(item) ? this.cards.get(item.source!) : undefined;
+      if (!p || !obj || obj.state.zone !== 'Stack' || this.flying.has(obj.id)) continue;
+      this.layout.set(obj.id, p);
+      this.settle(obj, p, 0.3);
+    }
+    this.placeAbilityCards(0.3);
+    this.refreshArrows();
+  }
+
   /** The free room down the right of the window (set by the HUD's owner): below the badges there, above the prompt. */
   stackRoom: ((leftPx: number) => { top: number; bottom: number }) | null = null;
 
   /**
    * Where the stack's top card goes for this window, in the camera's units at its depth: against the right edge
-   * (STACK_EDGE_PX), and centred in the room between the badges at the top right and the prompt below (STACK_TOP
-   * from the top, when there's no telling).
+   * (STACK_EDGE_PX), STACK_TOP from the top, unless the badges at the top right or the prompt below would be covered.
    */
   private stackFrame(): StackFrame {
     const cam = this.stage.camera;
@@ -733,7 +747,10 @@ export class Table {
     const cardW = ((CARD_W * STACK_FAN.scale) / (2 * halfW)) * w;
     const cardH = ((CARD_H * STACK_FAN.scale) / (2 * halfH)) * h;
     const room = this.stackRoom?.(w - STACK_EDGE_PX - cardW);
-    const topPx = room ? (room.top + room.bottom) / 2 - cardH / 2 : STACK_TOP * h;
+    // its own place (STACK_TOP) whatever the prompt is saying, moved only as far as it must to stay clear; where
+    // there isn't room for it at all, the middle of what there is
+    const usual = STACK_TOP * h;
+    const topPx = !room ? usual : room.bottom - room.top < cardH ? (room.top + room.bottom - cardH) / 2 : Math.min(Math.max(usual, room.top), room.bottom - cardH);
     return { right, top: (1 - (2 * topPx) / h) * halfH };
   }
 
