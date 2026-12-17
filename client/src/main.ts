@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import { Bridge } from './net';
 import type { CardState, GameState, RequestMsg, ServerMsg, UpdateMsg } from './protocol';
-import { exileStripAnchor, HAND, stackKey } from './scene/layout';
+import { exileStripAnchor, HAND, hitCounterRow, hitCounters, stackKey } from './scene/layout';
 import { CARD_H } from './scene/cardMesh';
 import { Stage } from './scene/stage';
 import { Table } from './game/table';
@@ -995,7 +995,9 @@ const input = new Input(stage, table, {
       const pileOwner = table.state?.players.find((p) => p.id === (pileCard.owner ?? pileCard.controller));
       const zoneIds = pileOwner?.zones[pileCard.zone] ?? [];
       const usableInPile = zoneIds.filter((z) => table.selection.cards.includes(z) || table.selection.actionable.includes(z)).length;
-      if (!usableNow || usableInPile > 1) {
+      // (a hit-counter card lies on its own in the middle of the table, not in the pile: a click picks it)
+      const inHitRow = pileCard.zone === 'Exile' && hitCounters(pileCard) > 0;
+      if (!usableNow || (usableInPile > 1 && !inHitRow)) {
         openPile(pileCard.owner ?? pileCard.controller, pileCard.zone);
         return;
       }
@@ -1170,7 +1172,27 @@ stage.onTick(() => {
     exileLabel.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) translateY(-100%)`;
   }
   exileLabel.classList.toggle('show', !!strip);
+  // each owner's group of hit-counter cards in the middle of the table: whose, and how many
+  const hits = inGame ? hitCounterRow(table.shownState() ?? s, table.localId).labels : [];
+  while (hitLabels.length < hits.length) {
+    const el = document.createElement('div');
+    el.className = 'exile-label hit-label';
+    document.getElementById('hud')!.append(el);
+    hitLabels.push(el);
+  }
+  hitLabels.forEach((el, i) => {
+    const h = hits[i];
+    el.classList.toggle('show', !!h);
+    if (!h) return;
+    const text = `${h.owner.id === table.localId ? 'Yours' : h.owner.name} · ${h.count} hit card${h.count === 1 ? '' : 's'}`;
+    if (el.textContent !== text) el.textContent = text;
+    const at = table.toScreen(h.at);
+    el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) translateY(-100%)`;
+  });
 });
+
+/** The labels over the owners' groups of exiled cards with hit counters, in the middle of the table. */
+const hitLabels: HTMLDivElement[] = [];
 
 /** The label over the band of cards you may play from exile (Tinybones' stash, impulse draw). */
 const exileLabel = document.createElement('div');

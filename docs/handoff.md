@@ -43,9 +43,16 @@ Where the project stands and how to work on it: read this first when picking the
   player's state carries `bracket` (tag only) for Commander games (`Brackets.seat` in `BridgeMain.launch`).
 - **When Wizards changes the list again** (next check-in March 8, 2027; then June 21, October 4, December 13,
   2027): edit the two list files in `engine/forge`, the thresholds in the calculator if they moved, regenerate
-  patch 0012 (`git -C engine/forge diff -- <its six files> > engine/patches/0012-…`; run it from **bash**, since zsh
+  patch 0012 (`git -C engine/forge diff -- <its seven files> > engine/patches/0012-…`; run it from **bash**, since zsh
   doesn't split a `$FILES` variable), update `Brackets.RULES` (the date shown), rebuild. Check upstream Forge
   first: it may have updated the lists itself, and then 0012 needs reworking rather than re-applying.
+- **Mass land denial list**: 0012 also takes eight cards off Forge's `mass-land-denial.txt`: five planeswalkers whose
+  ultimate is all that touches lands (Liliana of the Veil, Liliana Dreadhorde General, Ajani Vengeant, Dovin Baan,
+  Gideon Champion of Justice), and, at the user's word, Trinisphere (doesn't touch lands), Kudzu (one land at a
+  time) and Strategy, Schmategy (only on a random roll). Damping Sphere, Bearer of the Heavens and Curse of the
+  Cabal stay. Wizards' definition is cards that *regularly* destroy, exile or bounce lands, keep them tapped, or
+  change their mana, without replacing them. Since mass land denial means Bracket 5, a stray entry is costly.
+  If Forge's list changes upstream, check it the same way.
 - The EDHREC random-deck buttons show the new bracket names; their URL slugs stay EDHREC's old ones (`edhrec.ts`).
 
 **Forge** updated 2026-12-16 to upstream `da421d4` (from `b6f0116`): Griselbrand and Sylvan Primordial unbanned
@@ -236,6 +243,13 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   morph, whose real face would bring its real P/T): the state is
   serialized per viewer with `SocketGuiGame.mayPeek`, which sends the real face but keeps `faceDown: true` and adds
   `peek: true`. Only then do they reach your playable-from-exile band; the client shows them face up in exile only.
+- **Hit counters** (Mari, the Killing Quill; Etrata, the Silencer): exiled cards with one leave their owner's exile
+  pile and lie in a row across the middle of the table (the gap between a duel's mats, the open middle at three or
+  four), grouped by owner, each group under a crimson label ("Vesna · 2 hit cards"): Mari takes a counter off a card
+  the damaged player owns, Etrata counts three per owner. With its counter gone a card goes back to its pile. A
+  click on one picks it rather than opening the pile. Forge names the counter `Hit` (`hitCounters` in
+  `scene/layout.ts`). In devState: `aiexile=Grizzly Bears|Counters:HIT=1`, and set `activeplayer`/`activephase`,
+  or applying the state fails (an index of -1 in `GameState.applyGameOnThread`).
 - **The client:**
   - `main.ts` routes messages and wires handlers.
   - `game/table.ts` holds card objects, the update pipeline and animations.
