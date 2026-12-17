@@ -153,6 +153,8 @@ export class Input {
       if (!this.handlers.clickEmpty?.(pid) && pid != null) this.handlers.clickTable(pid);
       return;
     }
+    // an ability's card in the stack's fan: nothing to click (hovering shows it)
+    if (id < 0) return;
     // your creature while declaring attackers or blockers: a drag aims it, a click works as before
     const kind = e.button === 0 ? this.handlers.aimKind?.(id) ?? null : null;
     if (kind) {

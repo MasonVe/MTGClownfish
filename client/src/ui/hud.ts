@@ -8,6 +8,7 @@ import { sfx } from '../audio';
 import { fullscreenSupported, isFullscreen, onFullscreen, setFullscreen } from '../fullscreen';
 import { uiScaleSupported } from '../uiScale';
 import { startTour } from './tour';
+import { effectText, tidyMessage } from './stackText';
 import type { RadialAction } from './radial';
 
 const PHASES: [string, string][] = [
@@ -212,6 +213,10 @@ export class Hud {
   private readonly promptText = h('div', 'prompt-text');
   private readonly promptSource = h('div', 'prompt-source');
   private readonly stackPanel = h('div', 'stack-panel');
+  /** Over the top card of the stack's fan: whose it is and what kind, and "Always pass" for an ability */
+  private readonly stackCap = h('div', 'stack-cap-float');
+  /** the whole list was open in the panel when last drawn (the Table moves the fan aside for it) */
+  private stackListShown = false;
   private stackKey = '';
   /**
    * The Stack panel tucked aside to a tab. The stack's own cards fan out on the table's right (scene/layout.ts), so the
@@ -325,7 +330,7 @@ export class Hud {
     onStops(() => this.showStops());
     this.showStops();
     this.zoom.append(this.zoomImg, this.zoomText, this.zoomStats);
-    this.root.append(this.promptBox, this.stackPanel, phaseWrap, this.zoom, this.toasts, this.status);
+    this.root.append(this.promptBox, this.stackPanel, this.stackCap, phaseWrap, this.zoom, this.toasts, this.status);
     this.okBtn.onclick = () => this.handlers.ok();
     this.cancelBtn.onclick = () => (this.clearing ? this.handlers.clearBlocks() : this.handlers.cancel());
 
@@ -1335,12 +1340,21 @@ export class Hud {
     this.stackPanel.classList.toggle('min', this.stackMin);
     // one item: its text wraps under the card instead of stretching the panel (theme.css)
     this.stackPanel.classList.toggle('single', items.length === 1);
+    this.fillStackCap(state, localId);
+    const listOpen = !!state && items.length > 0 && !this.stackMin;
+    if (listOpen !== this.stackListShown) {
+      this.stackListShown = listOpen;
+      this.onStackList?.(listOpen);
+    }
     if (!state || items.length === 0) return;
     if (this.stackMin) {
       const tab = h('button', `stack-tab${grew ? ' pulse' : ''}`);
-      tab.title = 'Show The Stack (S)';
+      tab.title = 'Show the whole Stack, with what each item does (S)';
       tab.append(h('span', 'stack-tab-arrow', '‹'), h('span', 'stack-title', 'The Stack'), h('span', 'stack-count', String(items.length)));
       tab.onclick = () => this.toggleStack();
+      // (the whole list may have ridden up over the prompt: the tab keeps its own place)
+      this.stackPanel.style.top = '';
+      this.stackPanel.style.removeProperty('--stack-card');
       this.stackPanel.append(tab);
       this.onStackDrawn?.();
       return;
@@ -1418,6 +1432,41 @@ export class Hud {
     this.stackPanel.append(head, row, caption);
     this.placeStack();
     this.onStackDrawn?.();
+  }
+
+  /** Told when the whole Stack list opens or closes in the panel (the table's fan moves aside for it). */
+  onStackList: ((open: boolean) => void) | null = null;
+
+  /** The caption over the fan's top card: whose it is, what kind, and "Always pass" when it's an ability. */
+  private fillStackCap(state: GameState | null, localId: number): void {
+    const cap = this.stackCap;
+    cap.replaceChildren();
+    const item = state?.stack[0];
+    cap.classList.toggle('show', !!item);
+    if (!state || !item) return;
+    const kind = item.trigger ? 'Trigger' : item.ability ? 'Ability' : 'Spell';
+    const who = item.controller === localId ? 'Yours' : state.players.find((p) => p.id === item.controller)?.name ?? '';
+    const seat = state.players.findIndex((p) => p.id === item.controller);
+    const at = state.players.findIndex((p) => p.id === localId);
+    const label = h('span', `stack-cap-who seat-${seat < 0 || at < 0 ? 0 : (seat - at + state.players.length) % state.players.length}`, who ? `${who} · ${kind}` : kind);
+    cap.append(label);
+    if (item.yieldKey && this.autoDecisions?.enabled !== false) {
+      const on = this.yieldsTo(item.yieldKey);
+      const name = item.source != null ? state.cards[item.source]?.name ?? 'this' : 'this';
+      const chip = h('button', `stack-yield${on ? ' on' : ''}`, on ? '✓ Passing' : 'Always pass');
+      chip.title = on ? `You pass automatically on ${name}'s ability. Click to stop.` : `Always pass when ${name}'s ability is on the Stack (change it in Settings)`;
+      chip.setAttribute('aria-label', chip.title);
+      chip.onclick = () => this.handlers.autoYield(item.yieldKey!, !on);
+      cap.append(chip);
+    }
+  }
+
+  /** Where the fan's top card's top edge is on screen (null: no fan to show it over, moved aside or empty). */
+  placeStackCap(at: { x: number; y: number } | null): void {
+    const cap = this.stackCap;
+    const show = !!at && cap.classList.contains('show') && this.stackMin;
+    cap.classList.toggle('placed', show);
+    if (show) cap.style.transform = `translate(${Math.round(at!.x)}px, ${Math.round(at!.y)}px) translate(-50%, -100%)`;
   }
 
   /** Told which Stack item the pointer is over (null when it leaves), so the table can show its targets. */
@@ -3187,29 +3236,6 @@ const SKIPPABLE_INPUTS = new Set(['InputSelectTargets', 'InputSelectCardsFromLis
 /** "creature" → "creatures", "artifact or creature" → "artifacts or creatures" */
 function plural(noun: string): string {
   return noun.split(' or ').map((w) => `${w}s`).join(' or ');
-}
-
-function tidyMessage(text: string): string {
-  return text.replace(/ \(\d+\)/g, '').trim();
-}
-
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/**
- * Forge's stack text for display: drop the "Opt (6) - " prefix, and turn its third-person phrasing for
- * the local player ("You scries 1. You draw a card.") into plain imperatives ("Scry 1. Draw a card.").
- */
-function effectText(raw: string, name: string): string {
-  // (without Forge's bracketed context notes: "[Zone Changer: …]")
-  let t = tidyMessage(raw.replace(/\s*\[[^\]\n]*:[^\]\n]*\]/g, '')).replace(new RegExp(`^${escapeRe(name)}\\s*-\\s*`), '');
-  t = t.replace(/(^|[.!?]\s+)You (\w+)/g, (m, lead: string, verb: string) => {
-    if (/^(may|can|must|might|control|have)$/i.test(verb)) return m;
-    const base = /(ch|sh|ss|x)es$/.test(verb) ? verb.slice(0, -2) : /ies$/.test(verb) && verb !== 'dies' ? verb.slice(0, -3) + 'y' : /[^s]s$/.test(verb) ? verb.slice(0, -1) : verb;
-    return lead + base.charAt(0).toUpperCase() + base.slice(1);
-  });
-  return t;
 }
 
 /** A commander's name without its title: the front face's name up to its comma ("Zur the Enchanter" stays whole). */

@@ -268,16 +268,23 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   Rift's tornadoes. They key off the `cause` the bridge tags on each card's zone change (`Causes.java`: the spell's
   name, colours and caster, the effect that moved it, whether it targeted that card, whether it was overloaded). In dev
   builds `window.__slow = 0.3` slows the table's effects for screenshots.
-- **The stack is a fan of cards at the right of the screen** (`layout.ts` `STACK_FAN`, after Arena's
-  `StackCardHolder`: radius 10, at most 5° between cards and 20° in all, each older card 0.12 further back, 10 shown;
-  docs/arena-reference.md). The next to resolve is in front and furthest in; the oldest sits by the edge. A spell seen
-  leaving a zone flies into its place and stays there; one that arrives unseen grows in place (`Table.intoStackFan`).
-  Hovering a card shows its zoom. Abilities have no card in the fan yet: they show only in the Stack panel, which now
-  starts as its tab every time (`Hud.stackMin`) and opens with S or a click. Tethers and effects start on the table
-  under the spell's card in the fan (`Table.inStackFan`, `stackArrowEnd`, `effectOrigin`), else at the panel
-  (`hud.stackAnchor`). `Table.tucked` is now only ever empty: tidy it away with the panel work. Opponents' casts still
-  get the brief centre-screen reveal (`hud.revealCast`). Still to do (Arena's way): ability mini-cards in the fan, the
-  panel cut to a caption and yield chips, docking aside when the fan would cover a dialog's buttons.
+- **The stack is a fan of cards at the right of the screen** (`layout.ts` `STACK_FAN`, `stackFanLayout`, after
+  Arena's `StackCardHolder`; docs/arena-reference.md). The next to resolve stands square to the screen on the right;
+  older items fan out to its left behind it, each turned 35° away about its right edge, leaning 5° more a card (20° in
+  all) and stepping back far enough not to cut through the one in front; 10 shown. A spell is its own card (it flies
+  in and stays; one that arrives unseen grows in place, `Table.intoStackFan`). An ability or trigger gets a card of its
+  own (`scene/abilityCard.ts`, drawn on a canvas: source's name and art, kind, text), coming out of its source when
+  that's in sight; picking reports it as a negative id (`abilityPickId`), which `Input` doesn't click and `main.ts`'s
+  hover turns into the source's zoom plus the ability's text. Hovering any card in the fan shows its targets.
+  - Over the top card: whose it is and what kind, and "Always pass" for an ability (`Hud.stackCap`, placed each frame
+    from `Table.stackTopScreen`).
+  - The panel is a tab (top 18%, right) until opened (S or a click) to the whole list; while the list is open the fan
+    moves off the right edge (`Table.setStackListOpen`). It also moves aside on its own while a battlefield card you're
+    asked to pick lies under it (`Table.fanCoversPick`), never when a stack card itself can be picked.
+  - Tethers and effects start on the table under the item's card in the fan (`inStackFan`, `stackArrowEnd`,
+    `effectOrigin`), else at the panel or its tab (`hud.stackAnchor`), as when the fan is aside.
+  - Forge's stack text is tidied in `ui/stackText.ts` (shared by the HUD and the ability cards). Opponents' casts still
+    get the centre-screen reveal (`hud.revealCast`) on their way into the fan.
 - **Piles fan out on hover** (`layout.ts` `fanAround`, `Table.hoverFan`): a pile of identical lands or tokens under
   the pointer opens up the table, each card overlapping the one below with a strip showing, lifted over the board,
   so each can be tapped or picked (Planetary Annihilation's six lands). It fans upward, not sideways, so the piles

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import type { CardState, GameEvent, GameState, Prompt, Ref, Selection, StackItem, UpdateMsg, ZoneName } from '../protocol';
 import { CARD_H, CARD_W, CardObject, type Highlight } from '../scene/cardMesh';
-import { attachmentHasBadge, avatarAnchor, computeLayout, DUEL_CIRCLE, libraryAnchor, libraryHeight, matCentres, matIdentities, nearestHandSlot, seatAt, seatFrames, seatRotation, seatsFor, seating, tableMats, type Placement, stackKey } from '../scene/layout';
+import { AbilityCard, abilityItemOf } from '../scene/abilityCard';
+import { attachmentHasBadge, avatarAnchor, computeLayout, isAbilityItem, stackFanLayout, DUEL_CIRCLE, libraryAnchor, libraryHeight, matCentres, matIdentities, nearestHandSlot, seatAt, seatFrames, seatRotation, seatsFor, seating, tableMats, type Placement, stackKey } from '../scene/layout';
 import { Arrows, colorFor, floatText, Fx, type LinkMark } from '../scene/fx';
 import { CommandAura } from '../scene/commandAura';
 import { tickStatus, type StatusContext } from '../scene/cardStatus';
@@ -162,8 +163,12 @@ export class Table {
   private aimCard: number | null = null;
   /** your creatures picked with a selection box while declaring attackers or blockers, to be sent together */
   readonly group = new Set<number>();
-  /** spells on the stack that have tucked away into the Stack panel (hidden until they leave the stack) */
-  private readonly tucked = new Set<number>();
+  /** each ability and trigger on the stack as a card of its own in the stack's fan, by stack item id */
+  private readonly abilityCards = new Map<number, AbilityCard>();
+  /** the whole Stack list is open in the panel: the fan moves aside, the list shows it all */
+  private stackListOpen = false;
+  /** the fan is moved aside (the list is open, or it would cover a card you're asked to pick) */
+  private stackDocked = false;
   /** commanders on the stack that have had their spotlight (one per cast) */
   private readonly spotlit = new Set<number>();
   private readonly libraries = new Map<number, THREE.Mesh>();
@@ -212,7 +217,9 @@ export class Table {
     this.topLeaving.clear();
     for (const c of this.cards.values()) c.dispose();
     this.cards.clear();
-    this.tucked.clear();
+    for (const a of this.abilityCards.values()) a.dispose();
+    this.abilityCards.clear();
+    this.stackDocked = false;
     this.spotlit.clear();
     this.collapse.clear();
     this.vines.clear();
@@ -313,7 +320,9 @@ export class Table {
       obj?.setBadgeTop(c?.zone === 'Battlefield' && host?.zone === 'Battlefield' && attachmentHasBadge(c));
       if (obj) obj.floatWith = c?.zone === 'Battlefield' && host?.zone === 'Battlefield' && host.flying ? (this.cards.get(host.id) ?? null) : null;
     }
+    this.stackDocked = this.stackListOpen || this.fanCoversPick(state);
     this.layout = computeLayout(state, this.localId, this.layoutOpts());
+    this.syncAbilityCards(state, prev);
     this.updateLibraries(state);
     // the monarch's mat glitters (tableMats goes seat by seat, as seatsFor does)
     const seatOrder = seatsFor(state, this.localId);
@@ -424,13 +433,6 @@ export class Table {
       const before = snapshots.get(id);
       const zoneChanged = before && before.zone !== obj.state.zone;
       this.keepTop(obj);
-      // the Stack panel shows what's on the stack: a spell flies toward it, then tucks away into it;
-      // leaving the stack, it shows again on its way to wherever it goes
-      if (obj.state.zone !== 'Stack' && this.tucked.delete(id)) {
-        gsap.killTweensOf(obj.root.scale);
-        obj.root.visible = true;
-        obj.root.scale.setScalar(target.scale);
-      }
       if (obj.state.zone !== 'Stack') this.spotlit.delete(id);
       const left = leftBy.get(id), came = cameBy.get(id);
       if (left?.name === 'Cyclonic Rift' && left.overloaded && before?.zone === 'Battlefield' && zoneChanged) {
@@ -643,7 +645,7 @@ export class Table {
     for (const [id, obj] of this.cards) {
       const p = this.layout.get(id);
       if (!p || p.space !== 'table' || obj.root.parent !== this.stage.scene) continue;
-      if (this.flying.has(id) || this.buried.has(id) || this.tucked.has(id)) continue;
+      if (this.flying.has(id) || this.buried.has(id)) continue;
       obj.root.position.copy(p.pos);
       obj.root.quaternion.setFromEuler(p.rot);
       obj.root.scale.setScalar(p.scale);
@@ -701,6 +703,133 @@ export class Table {
       const t = this.layout.get(id);
       if (t && !this.flying.has(id)) this.settle(obj, t, duration);
     }
+    this.placeAbilityCards(Math.max(duration, 0.3));
+  }
+
+  /** The whole Stack list opened or closed in the panel: the fan moves aside for it, or comes back. */
+  setStackListOpen(open: boolean): void {
+    if (open === this.stackListOpen) return;
+    this.stackListOpen = open;
+    const docked = open || (this.state ? this.fanCoversPick(this.state) : false);
+    if (docked === this.stackDocked) return;
+    this.stackDocked = docked;
+    this.relayout(0.3);
+    this.refreshArrows();
+  }
+
+  /**
+   * Whether the fan would cover a card on the battlefield you're asked to pick (Arena's stack docks itself when it
+   * would cover what a choice needs): it moves aside until the choice is made. Never when one of the stack's own
+   * cards can be picked (a counterspell's target).
+   */
+  private fanCoversPick(state: GameState): boolean {
+    const picks = [...this.selection.cards, ...this.selection.targets.map((t) => t?.card).filter((x): x is number => x != null)];
+    if (picks.length === 0 || state.stack.length === 0) return false;
+    if (picks.some((id) => state.cards[id]?.zone === 'Stack')) return false;
+    const fan = stackFanLayout(state.stack, false);
+    if (fan.size === 0) return false;
+    // the fan's extent on screen, from its cards' corners
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const corner = new THREE.Vector3();
+    for (const p of fan.values()) {
+      const m = this.targetWorld(p);
+      for (const [cx, cy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const s = this.toScreen(corner.set((cx * CARD_W) / 2, (cy * CARD_H) / 2, 0).applyMatrix4(m));
+        x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y);
+      }
+    }
+    for (const id of picks) {
+      if (state.cards[id]?.zone !== 'Battlefield') continue;
+      const w = this.layoutWorld(id) ?? this.cardWorld(id);
+      if (!w) continue;
+      const s = this.toScreen(w);
+      if (s.x > x0 - 30 && s.x < x1 + 30 && s.y > y0 - 30 && s.y < y1 + 30) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Abilities and triggers on the stack get cards of their own in the fan: one that has just gone on comes out of
+   * its source (when that's in sight), one that has left fades away; the rest take their places.
+   */
+  private syncAbilityCards(state: GameState, prev: GameState | null): void {
+    const live = new Set<number>();
+    for (const item of state.stack) {
+      if (!isAbilityItem(item)) continue;
+      live.add(item.id);
+      if (this.abilityCards.has(item.id)) continue;
+      const card = new AbilityCard(item, item.source != null ? state.cards[item.source] : undefined);
+      this.abilityCards.set(item.id, card);
+      const rig = this.stage.cameraRig;
+      rig.add(card.root);
+      const p = stackFanLayout(state.stack, this.stackDocked).get(item.id);
+      if (!p) continue;
+      // from its source on the table, if we can see it; else it grows in place
+      const src = item.source != null ? this.cards.get(item.source) : undefined;
+      if (prev && src?.root.visible && src.root.parent) {
+        rig.updateWorldMatrix(true, false);
+        card.root.position.copy(rig.worldToLocal(src.root.getWorldPosition(new THREE.Vector3())));
+        card.root.quaternion.setFromEuler(p.rot);
+        card.root.scale.setScalar(0.35);
+      } else {
+        card.root.position.copy(p.pos);
+        card.root.quaternion.setFromEuler(p.rot);
+        card.root.scale.setScalar(0.01);
+      }
+    }
+    for (const [id, card] of this.abilityCards) {
+      if (live.has(id)) continue;
+      this.abilityCards.delete(id);
+      gsap.killTweensOf(card.root.scale);
+      gsap.killTweensOf(card.root.position);
+      gsap.to(card.root.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.25 / this.timeScale, ease: 'power2.in', onComplete: () => card.dispose() });
+    }
+    this.placeAbilityCards(0.45);
+  }
+
+  /** Each ability card to its place in the fan. */
+  private placeAbilityCards(duration: number): void {
+    if (!this.state) return;
+    const fan = stackFanLayout(this.state.stack, this.stackDocked);
+    const d = duration / this.timeScale;
+    for (const [id, card] of this.abilityCards) {
+      const p = fan.get(id);
+      if (!p) continue;
+      const root = card.root;
+      gsap.killTweensOf(root.position);
+      gsap.killTweensOf(root.scale);
+      gsap.killTweensOf(root.quaternion);
+      gsap.to(root.position, { x: p.pos.x, y: p.pos.y, z: p.pos.z, duration: d, ease: 'power2.out' });
+      gsap.to(root.scale, { x: p.scale, y: p.scale, z: p.scale, duration: d, ease: 'back.out(1.4)' });
+      const q = new THREE.Quaternion().setFromEuler(p.rot);
+      gsap.to(root.quaternion, { x: q.x, y: q.y, z: q.z, w: q.w, duration: d, ease: 'power2.out' });
+    }
+  }
+
+  /** The stack item a picked card in the fan stands for (an ability's card, or a spell's own card), else null. */
+  stackItemAtPick(pickId: number): number | null {
+    const itemId = abilityItemOf(pickId);
+    if (itemId != null) return this.abilityCards.has(itemId) ? itemId : null;
+    if (this.state?.cards[pickId]?.zone !== 'Stack') return null;
+    return this.state.stack.find((x) => x.source === pickId && !isAbilityItem(x))?.id ?? null;
+  }
+
+  /** Where the top edge of the fan's top card is on screen, for the caption over it (null when there's none in view). */
+  stackTopScreen(): { x: number; y: number } | null {
+    const top = this.state?.stack[0];
+    if (!top || this.stackDocked) return null;
+    const root = isAbilityItem(top) ? this.abilityCards.get(top.id)?.root : top.source != null ? this.cards.get(top.source)?.root : undefined;
+    if (!root?.visible || root.parent !== this.stage.cameraRig) return null;
+    if (!isAbilityItem(top) && (this.flying.has(top.source!) || this.cards.get(top.source!)?.state.zone !== 'Stack')) return null;
+    return this.toScreen(root.localToWorld(new THREE.Vector3(0, CARD_H / 2, 0)));
+  }
+
+  /** The stack item an ability card stands for, from the id picking reports for it (null for anything else). */
+  abilityAt(pickId: number): { item: StackItem; card: CardState | null; kind: string; text: string } | null {
+    const itemId = abilityItemOf(pickId);
+    const a = itemId != null ? this.abilityCards.get(itemId) : undefined;
+    if (!a) return null;
+    return { item: a.item, card: a.item.source != null ? this.state?.cards[a.item.source] ?? null : null, kind: a.kind, text: a.text };
   }
 
   /**
@@ -820,7 +949,6 @@ export class Table {
   /** Tween a card to its placement within its current space (reflow, tap, hover). */
   private settle(obj: CardObject, p: Placement, duration: number): void {
     if (obj.disposed) return;
-    if (this.tucked.has(obj.id) && obj.state.zone === 'Stack') return;
     if (this.buried.has(obj.id)) return;
     obj.setSpace(p.space === 'table');
     const parent = this.parentFor(p.space);
@@ -952,11 +1080,6 @@ export class Table {
    */
   private async commanderCast(obj: CardObject, from: ZoneName | null, target: Placement): Promise<void> {
     const hold: Placement = { space: 'rig', pos: SPOT_POS.clone(), rot: new THREE.Euler(0, 0, 0, 'YXZ'), scale: SPOT_SCALE, faceUp: true, order: 2000 };
-    // paid for after it reached the stack: it rises back out of the Stack panel
-    if (this.tucked.delete(obj.id)) {
-      gsap.killTweensOf(obj.root.scale);
-      obj.root.visible = true;
-    }
     sfx.commander(obj.state.colors);
     await this.fly(obj, from, 'Stack', hold, 0.6);
     // held: reflows leave it be until it moves on
@@ -1036,7 +1159,7 @@ export class Table {
     for (const obj of this.cards.values()) {
       const s = obj.state;
       if ((s.owner !== pid && s.controller !== pid) || obj.root.parent !== this.stage.scene || this.buried.has(obj.id)) continue;
-      const aloft = this.flying.has(obj.id) || this.tucked.has(obj.id) || obj.root.position.y > LOST_RESTING_Y;
+      const aloft = this.flying.has(obj.id) || obj.root.position.y > LOST_RESTING_Y;
       if (aloft) {
         const fade = this.fadeAway(obj, 0);
         this.buried.set(obj.id, fade);
@@ -1195,7 +1318,6 @@ export class Table {
   /** A card left every zone we draw (library, or out of the game): send it home and drop it. */
   private async vanish(obj: CardObject, prev: GameState | null, snap?: Snapshot, slainBy?: string): Promise<void> {
     this.cards.delete(obj.id);
-    this.tucked.delete(obj.id);
     // a lost player's cards leave the game into their collapsing mat, not back to their library
     const buried = this.buried.get(obj.id);
     if (buried) {
@@ -1757,9 +1879,9 @@ export class Table {
    */
   private effectOrigin(srcId: number, snap?: Snapshot): THREE.Vector3 | null {
     const obj = this.cards.get(srcId);
-    const wasOnStack = snap?.zone === 'Stack' || obj?.state.zone === 'Stack' || this.tucked.has(srcId);
+    const wasOnStack = snap?.zone === 'Stack' || obj?.state.zone === 'Stack';
     // a spell's own card in the stack's fan (as it was when the update came, if it has moved on since)
-    if (snap?.zone === 'Stack' && snap.world) return this.underScreen(new THREE.Vector3().setFromMatrixPosition(snap.world));
+    if (snap?.zone === 'Stack' && snap.world && !this.stackDocked) return this.underScreen(new THREE.Vector3().setFromMatrixPosition(snap.world));
     const fanned = obj ? this.inStackFan(obj) : null;
     if (fanned) return fanned;
     if (wasOnStack) {
@@ -1872,7 +1994,7 @@ export class Table {
       // an opponent's spell paid for before it's shown leaving their hand (their hand is off the top of the screen):
       // toward them, until it moves to the Stack and the mote follows it there
       if (obj && obj.state.zone === 'Hand' && obj.state.controller != null && obj.state.controller !== this.localId) return this.playerArrowEnd(obj.state.controller);
-      if (obj && obj.root.visible && !this.tucked.has(id) && obj.root.parent) return obj.root.getWorldPosition(new THREE.Vector3());
+      if (obj && obj.root.visible && obj.root.parent) return obj.root.getWorldPosition(new THREE.Vector3());
       return this.effectOrigin(id);
     };
   }
@@ -1886,7 +2008,9 @@ export class Table {
    */
   private stackArrowEnd(itemId: number): THREE.Vector3 | null {
     const item = [...(this.state?.stack ?? []), ...this.stackBefore].find((x) => x.id === itemId);
-    const obj = item && !item.ability && item.source != null ? this.cards.get(item.source) : undefined;
+    const ability = this.abilityCards.get(itemId);
+    if (ability && !this.stackDocked) return this.underScreen(ability.root.getWorldPosition(new THREE.Vector3()));
+    const obj = item && !isAbilityItem(item) && item.source != null ? this.cards.get(item.source) : undefined;
     const fanned = obj ? this.inStackFan(obj) : null;
     if (fanned) return fanned;
     const at = this.stackAt?.(itemId);
@@ -1895,7 +2019,7 @@ export class Table {
 
   /** On the table under a card in the stack's fan, when it's there and settled (null otherwise). */
   private inStackFan(obj: CardObject): THREE.Vector3 | null {
-    if (obj.state.zone !== 'Stack' || !obj.root.visible || obj.root.parent !== this.stage.cameraRig || this.flying.has(obj.id)) return null;
+    if (this.stackDocked || obj.state.zone !== 'Stack' || !obj.root.visible || obj.root.parent !== this.stage.cameraRig || this.flying.has(obj.id)) return null;
     return this.underScreen(obj.root.getWorldPosition(new THREE.Vector3()));
   }
 
@@ -2058,10 +2182,10 @@ export class Table {
 
   // ---- highlights & arrows ------------------------------------------------------------------------
 
-  private layoutOpts(): { hoveredHand: number | null; handOrder: number[]; liftedHand: Set<number>; hoveredCommand: number | null; fanAround: number | null } {
+  private layoutOpts(): { hoveredHand: number | null; handOrder: number[]; liftedHand: Set<number>; hoveredCommand: number | null; fanAround: number | null; stackDocked: boolean } {
     const picked = new Set(this.selection.chosen.map((r) => r?.card).filter((x): x is number => x != null));
     const fan = this.fanAround != null && this.state?.cards[this.fanAround]?.zone === 'Battlefield' ? this.fanAround : null;
-    return { hoveredHand: this.hoveredHand, handOrder: this.handOrder, liftedHand: picked, hoveredCommand: this.hoveredCommand, fanAround: fan };
+    return { hoveredHand: this.hoveredHand, handOrder: this.handOrder, liftedHand: picked, hoveredCommand: this.hoveredCommand, fanAround: fan, stackDocked: this.stackDocked };
   }
 
   /**
@@ -2263,6 +2387,7 @@ export class Table {
   pickables(): THREE.Object3D[] {
     const out: THREE.Object3D[] = [];
     for (const c of this.cards.values()) if (!this.handZones.has(c.id)) out.push(...c.meshes);
+    if (!this.stackDocked) for (const a of this.abilityCards.values()) out.push(...a.meshes);
     return out;
   }
 

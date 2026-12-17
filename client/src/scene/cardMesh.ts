@@ -47,8 +47,8 @@ function shapeGeometry(w: number, h: number, r: number): THREE.ShapeGeometry {
   return g;
 }
 
-const FACE_GEO = shapeGeometry(CARD_W, CARD_H, RADIUS);
-const EDGE_GEO = new THREE.ExtrudeGeometry(cardShape(CARD_W, CARD_H, RADIUS), { depth: 0.01, bevelEnabled: false, curveSegments: 6 });
+export const FACE_GEO = shapeGeometry(CARD_W, CARD_H, RADIUS);
+export const EDGE_GEO = new THREE.ExtrudeGeometry(cardShape(CARD_W, CARD_H, RADIUS), { depth: 0.01, bevelEnabled: false, curveSegments: 6 });
 EDGE_GEO.translate(0, 0, -0.005);
 const GLOW_GEO = new THREE.PlaneGeometry(CARD_W * 1.3, CARD_H * 1.21);
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CardState, GameState, PlayerState } from '../protocol';
+import type { CardState, GameState, PlayerState, StackItem } from '../protocol';
 import { CARD_H, CARD_W } from './cardMesh';
 import { MUTATE_PEEK } from './cardStatus';
 
@@ -182,22 +182,65 @@ const HOVER_LIFT = -HAND.screenHalfH + (CARD_H * HAND.hoverScale) / 2 + 0.3 - HA
 
 const OPP_HAND = { distance: 30, baseY: 9.9, radius: 40, fitAngle: 22, maxDelta: 3.0, scale: 0.6 };
 /**
- * The stack: a small fan of cards held at the right of the screen, after Arena's StackCardHolder (radius 10, at most
- * 5° between cards and 20° in all, each older card a little further back; docs/arena-reference.md). The oldest card
- * shown sits at the anchor, by the edge; newer ones fan inward over it, the next to resolve in front.
+ * The stack: a fan of cards held at the right of the screen, after Arena's StackCardHolder (docs/arena-reference.md).
+ * The next to resolve stands square to the screen on the right; the rest fan out to its left behind it, each older one
+ * turned away from the viewer, leaning further over and further back, up to 20° of lean in all (at most 5° a card).
  */
 export const STACK_FAN = {
-  anchor: new THREE.Vector3(9.0, 0.7, -24),
+  /** the top card's centre */
+  anchor: new THREE.Vector3(9.7, 1.2, -24),
   radius: 10,
   maxDelta: THREE.MathUtils.degToRad(5),
   total: THREE.MathUtils.degToRad(20),
-  /** toward the camera per card, newer in front */
-  step: 0.12,
-  /** the whole fan's lean */
-  roll: THREE.MathUtils.degToRad(0),
-  scale: 1,
   maxShown: 10,
+  scale: 1,
+  /** how far the older cards are turned away (about their right edge) */
+  turn: THREE.MathUtils.degToRad(-35),
+  /** how far the first older card's right edge reaches in behind the top card */
+  tuck: 1.0,
+  /** how far behind the top card the older ones start */
+  back: 0.25,
+  /** moved aside: off the right edge of the screen */
+  dockShift: 14,
 };
+
+/** Whether a stack item gets a card of its own in the fan (an ability, a trigger) rather than its source card. */
+export function isAbilityItem(item: StackItem): boolean {
+  return item.ability || item.trigger;
+}
+
+/** Where each item on the stack sits in the fan (by stack item id); items with nothing to show are left out. */
+export function stackFanLayout(stack: StackItem[], docked = false): Map<number, Placement> {
+  const out = new Map<number, Placement>();
+  const items = stack.filter((it) => isAbilityItem(it) || it.source != null);
+  const shown = Math.min(items.length, STACK_FAN.maxShown);
+  const delta = shown > 1 ? Math.min(STACK_FAN.maxDelta, STACK_FAN.total / (shown - 1)) : 0;
+  const { anchor, radius, scale } = STACK_FAN;
+  const w = CARD_W * scale;
+  const shift = docked ? STACK_FAN.dockShift : 0;
+  // each older card's right edge steps left along the arc; it steps back enough that it never cuts through the
+  // (turned) card in front of it
+  const zStep = Math.max(0.12, radius * Math.sin(delta) * Math.tan(Math.abs(STACK_FAN.turn)) + 0.06);
+  items.forEach((item, i) => {
+    // past the tenth, older cards wait under the oldest shown
+    const d = Math.min(i, shown - 1);
+    if (d === 0) {
+      out.set(item.id, { space: 'rig', pos: anchor.clone().setX(anchor.x + shift), rot: new THREE.Euler(0, 0, 0, 'YXZ'), scale, faceUp: true, order: 200 });
+      return;
+    }
+    const b = (d - 1) * delta;
+    const rot = new THREE.Euler(0, STACK_FAN.turn, d * delta, 'YXZ');
+    const edge = new THREE.Vector3(
+      anchor.x + shift - w / 2 + STACK_FAN.tuck - radius * Math.sin(b),
+      anchor.y + radius * (Math.cos(b) - 1),
+      anchor.z - STACK_FAN.back - (d - 1) * zStep,
+    );
+    const pos = edge.sub(new THREE.Vector3(w / 2, 0, 0).applyEuler(rot));
+    out.set(item.id, { space: 'rig', pos, rot, scale, faceUp: true, order: 200 - d });
+  });
+  return out;
+}
+
 /**
  * Your commander gets its own screen slot left of the hand, like Arena's Brawl command zone: low in the
  * bottom-left corner (your badge used to sit under it), leaving room above for its rising aura.
@@ -410,7 +453,7 @@ export function computeLayout(
   localId: number,
   /** liftedHand: hand cards picked in a choice (mulligan bottom, discard), raised out of the fan */
   /** fanAround: a battlefield card the pointer is on; the pile it's in fans out into a row of cards to pick from */
-  opts: { hoveredHand: number | null; handOrder: number[]; liftedHand?: Set<number>; hoveredCommand?: number | null; fanAround?: number | null },
+  opts: { hoveredHand: number | null; handOrder: number[]; liftedHand?: Set<number>; hoveredCommand?: number | null; fanAround?: number | null; stackDocked?: boolean },
 ): Map<number, Placement> {
   const out = new Map<number, Placement>();
   const cards = state.cards;
@@ -587,27 +630,12 @@ export function computeLayout(
     }
   }
 
-  // ---- stack: fanned at the right of the screen, the next to resolve (stack[0]) in front ----
-  const spells = state.stack.filter((item) => item.source != null && !item.ability);
-  const shown = Math.min(spells.length, STACK_FAN.maxShown);
-  const delta = shown > 1 ? Math.min(STACK_FAN.maxDelta, STACK_FAN.total / (shown - 1)) : 0;
-  spells.forEach((item, i) => {
-    // how far along the fan from the oldest card shown (0, at the anchor) to the top of the stack (shown - 1);
-    // past the tenth, older cards wait under the oldest shown
-    const k = shown - 1 - Math.min(i, shown - 1);
-    const a = k * delta;
-    // on an arc round a pivot below the fan, turning with it (as a hand's cards do), then the whole fan leans
-    const off = new THREE.Vector3(-Math.sin(a) * STACK_FAN.radius, (Math.cos(a) - 1) * STACK_FAN.radius, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), STACK_FAN.roll);
-    off.z = k * STACK_FAN.step;
-    out.set(item.source!, {
-      space: 'rig',
-      pos: STACK_FAN.anchor.clone().add(off),
-      rot: new THREE.Euler(0, 0, a + STACK_FAN.roll, 'YXZ'),
-      scale: STACK_FAN.scale,
-      faceUp: true,
-      order: 100 + k,
-    });
-  });
+  // ---- stack: a fan at the right of the screen; a spell is its own card (abilities get theirs from the Table) ----
+  const fan = stackFanLayout(state.stack, opts.stackDocked);
+  for (const item of state.stack) {
+    const p = fan.get(item.id);
+    if (p && !isAbilityItem(item)) out.set(item.source!, p);
+  }
 
   // ---- exiled cards with hit counters, gathered in the middle of the table (they face you, to be read) ----
   const hits = hitCounterRow(state, localId);

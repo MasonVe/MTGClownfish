@@ -39,6 +39,7 @@ table.poolAt = (pid, color) => hud.poolPip(pid, color);
 table.onManaPooled = (pid, color) => hud.poolGlow(pid, color);
 hud.onStackHover = (itemId) => table.focusStack(itemId);
 hud.onStackDrawn = () => table.refreshTethers();
+hud.onStackList = (open) => table.setStackListOpen(open);
 const director = new CameraDirector(stage);
 table.onOpponentCast = (card, who) => hud.revealCast(card, `${who} casts ${card.name}`, 2200);
 table.onPlayerHit = (pid, amount) => hud.hitPlate(pid, amount);
@@ -1133,6 +1134,14 @@ const input = new Input(stage, table, {
     // a pile of lands or tokens under the pointer fans out to pick from
     table.hoverFan(id);
     table.relayout(0.16);
+    // an ability's card in the stack's fan: its source's card, with what the ability does
+    const ability = id != null ? table.abilityAt(id) : null;
+    // a card in the stack's fan shows what it targets
+    table.focusStack(id != null ? table.stackItemAtPick(id) : null);
+    if (ability) {
+      hud.showZoom(ability.card, 'left', [`${ability.kind}: ${ability.text}`]);
+      return;
+    }
     const card = id != null ? table.cards.get(id)?.state ?? null : null;
     hud.showZoom(inHand || inCommand ? null : card, 'left', card ? stackNotes(card) : []);
   },
@@ -1165,6 +1174,7 @@ stage.onTick(() => {
   }
   hud.updatePlayers(table.shownState() ?? s, table.localId, screen, table.targetablePlayers(), table.currentDefender());
   hud.placeYou(table.localId, handTopFromBottom());
+  hud.placeStackCap(table.stackTopScreen());
   // the "Playable from exile" label rides on the band's left end
   const strip = inGame ? exileStripAnchor(table.shownState() ?? s, table.localId) : null;
   if (strip) {

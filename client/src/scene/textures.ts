@@ -284,7 +284,7 @@ const COLOR_FRAMES: Record<string, [string, string]> = {
   C: ['#9aa0a6', '#5f656b'],
 };
 
-function frameColors(colors: string | undefined): [string, string] {
+export function frameColors(colors: string | undefined): [string, string] {
   const cs = (colors ?? '').replace(/[^WUBRG]/g, '');
   if (cs.length > 1) return COLOR_FRAMES.M;
   return COLOR_FRAMES[cs] ?? COLOR_FRAMES.C;
@@ -371,13 +371,13 @@ function drawnFace(card: CardState): THREE.Texture {
   return t;
 }
 
-function fit(g: CanvasRenderingContext2D, text: string, max: number): string {
+export function fit(g: CanvasRenderingContext2D, text: string, max: number): string {
   let t = text;
   while (t.length > 3 && g.measureText(t).width > max) t = t.slice(0, -2);
   return t === text ? t : t + '…';
 }
 
-function wrap(g: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, lh: number, maxLines: number): void {
+export function wrap(g: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, lh: number, maxLines: number): void {
   const words = text.split(' ');
   let line = '';
   let n = 0;
