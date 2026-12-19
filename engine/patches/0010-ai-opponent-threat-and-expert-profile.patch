@@ -216,8 +216,8 @@ index 00000000000..b15fe45a0bf
 +# The allowed handicap in creature count when the AI wants to trade while having a replacement creature in hand
 +MAX_DIFF_IN_CREATURE_COUNT_TO_TRADE_WITH_REPL=1
 +# Min and max chance to randomly aggressively trade when blocking (note that it will become 100 if the AI is in danger)
-+MIN_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK=30
-+MAX_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK=70
++MIN_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK=60
++MAX_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK=100
 +# The decrease amount for the trade chance when trading against a non-token Embalm/Eternalize creature with a non-token
 +# creature that does not have Embalm/Eternalize
 +CHANCE_DECREASE_TO_TRADE_VS_EMBALM=30

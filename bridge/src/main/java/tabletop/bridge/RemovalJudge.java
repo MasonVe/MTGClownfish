@@ -40,8 +40,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *       less strictly the more removal the AI has in hand. Forge's tactical moments (killing a blocker for a
  *       bigger attack, saving an attacker, answering a pump spell) still fire it, as does the AI being low on life
  *       or about to discard;</li>
- *   <li>a counterspell is spent on a big threat whatever its mana value, and lets a small one resolve unless the
- *       spell is aimed at the AI or its permanents.</li>
+ *   <li>a counterspell is spent on what's worth it: salt, the body a creature brings, or sheer mana value, judged against
+ *       a bar that drops with more counterspells in hand, low life or a full grip. Everything else resolves, unless it's
+ *       aimed at the AI or its permanents (Forge's own judgement). The look-ahead can't overrule a "let it resolve"
+ *       (engine patch 0013).</li>
  * </ul>
  */
 final class RemovalJudge implements AiThreat.Judge {
@@ -49,6 +51,10 @@ final class RemovalJudge implements AiThreat.Judge {
     static final double FIRE = 1.8;
     /** below this (with one removal spell in hand), the removal waits for something bigger */
     static final double HOLD = 0.6;
+    /** a spell worth this much is countered, with one counterspell in hand (less strictly with more) */
+    static final double COUNTER = 1.0;
+    /** how far who is casting moves a close call */
+    static final double CASTER = 0.15;
     /** removal priority per point of threat (a creature's evaluation is about 100 to 400) */
     static final int PRIORITY_PER_THREAT = 80;
     /** salt scores under this are cards hardly anyone voted on: no clear word */
@@ -169,15 +175,42 @@ final class RemovalJudge implements AiThreat.Judge {
         final Card c = target.getHostCard();
         if (ai == null || c == null || !target.isSpell() || !sa.isSpell() || !target.getActivatingPlayer().isOpponentOf(ai)
                 || !AiSkill.of(ai).weighsThreats()) return null;
-        final double t = threat(c, ai);
-        if (Double.isNaN(t)) return null;
+        // a counterspell on the stack: over the AI's own spell it's Forge's to answer, over anybody else's it's their fight
+        if (target.getApi() == ApiType.Counter) return countersSpellOf(target, ai) ? null : decided(sa, c, false, 0, "not our fight");
+        final double t = worthCountering(target, c, ai);
         if (t >= FIRE) return decided(sa, c, true, t, "a big threat");
         // a spell aimed at the AI or its things is Forge's to judge (it counters removal and burn aimed its way)
-        if (aimedAt(target, ai) || pressed(ai)) return null;
+        if (aimedAt(target, ai)) return null;
+        // otherwise the judge decides, one way or the other: left to Forge, anything of mana value 3 or more is countered
         final int counters = removalInHand(ai);
-        final double bar = HOLD * (counters >= 3 ? 0.5 : counters == 2 ? 0.75 : 1.0);
-        if (t < bar) return decided(sa, c, false, t, "letting it resolve");
-        return null;
+        final double bar = COUNTER * (pressed(ai) ? 0.6 : counters >= 3 ? 0.65 : counters == 2 ? 0.8 : 1.0);
+        double worth = t;
+        // close calls go by who is casting: the player ahead is stopped sooner than one who is no danger
+        if (Math.abs(t - bar) <= CASTER && ai.getOpponents().size() > 1) {
+            worth += target.getActivatingPlayer() == forge.ai.AiOpponents.mostThreatening(ai, ai.getOpponents()) ? CASTER : -CASTER;
+        }
+        return worth >= bar ? decided(sa, c, true, t, "worth a counterspell") : decided(sa, c, false, t, "letting it resolve");
+    }
+
+    /**
+     * How much a spell is worth countering, on the threat scale: its salt, the body it brings (a 6/6 trampler is about
+     * 1.5, a 2/2 nothing), or its mana value (six mana is about 1), whichever is most; a commander a little more, since it
+     * costs two more the next time.
+     */
+    private static double worthCountering(final SpellAbility target, final Card c, final Player ai) {
+        final double known = threat(c, ai);
+        double worth = Math.max(Double.isNaN(known) ? 0 : known, c.getCMC() * 0.16);
+        if (c.isCreature()) worth = Math.max(worth, (forge.ai.ComputerUtilCard.evaluateCreature(c) - 180) / 80.0);
+        return c.isCommander() ? worth + 0.2 : worth;
+    }
+
+    /** Whether a counterspell on the stack is aimed at a spell of the AI's. */
+    private static boolean countersSpellOf(final SpellAbility counter, final Player ai) {
+        if (counter.getTargets() == null) return true;
+        for (final SpellAbility s : counter.getTargets().getTargetSpells()) {
+            if (s.getActivatingPlayer() == ai) return true;
+        }
+        return false;
     }
 
     /** Low on life or about to discard: no time to be choosy, Forge decides. */

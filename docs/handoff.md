@@ -161,6 +161,11 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
     real game. Also caps tokens at `TokenEffectBase.MAX_TOKENS_PER_PLAYER` (500) per player, logged when it cuts
     (the real resolution stalled too, and the table can't draw thousands), and keeps 31+ doublers from overflowing
     int to zero. Tests: `RunawayEffectTest` (Forge) and the keyword suite's "token cap" case.
+  - `0013-ai-blocks-lethal-commanders-and-keeps-counterspells.patch` (2026-12-19): an AI facing lethal commander damage
+    looked up the attackers of the *first* opponent at the table, so any other seat saw none and never blocked; the bar
+    for a good trade follows the format's starting life (it was 75 points in Commander, now 35); the look-ahead can't
+    use a counterspell `RemovalJudge.counterNow` says to keep. The judge always answers now: left to Forge, anything of
+    mana value 3 or more is countered. Test boards with the AI in seats 2 and 3, not only the first: seat 1 hid the bug.
   - `0010-ai-opponent-threat-and-expert-profile.patch`, `0011-mana-pool-says-what-it-pays-for.patch`: see their
     headers.
   - `0012-commander-brackets-december-2026.patch`: Forge's bracket calculator and Game Changers list brought to the
