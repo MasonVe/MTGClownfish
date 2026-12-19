@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
 import type { CardState, GameEvent, GameState, Prompt, Ref, Selection, StackItem, UpdateMsg, ZoneName } from '../protocol';
-import { CARD_H, CARD_W, CardObject, type Highlight } from '../scene/cardMesh';
+import { CARD_H, CARD_W, CardObject, warmDissolves, type Highlight } from '../scene/cardMesh';
 import { AbilityCard, abilityItemOf } from '../scene/abilityCard';
 import { attachmentHasBadge, avatarAnchor, computeLayout, isAbilityItem, STACK_FAN, stackFanLayout, type StackFrame, DUEL_CIRCLE, libraryAnchor, libraryHeight, matCentres, matIdentities, nearestHandSlot, seatAt, seatFrames, seatRotation, seatsFor, seating, tableMats, type Placement, stackKey } from '../scene/layout';
 import { Arrows, colorFor, floatText, Fx, type LinkMark } from '../scene/fx';
@@ -212,6 +212,7 @@ export class Table {
       pan: (at) => this.panOf(at),
     });
     this.monarchDust = new MonarchDust(stage);
+    warmDissolves(stage.scene);
     stage.onTick((dt) => {
       tickStatus(dt);
       tickFx(dt);

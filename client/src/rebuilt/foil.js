@@ -14,30 +14,16 @@
 import * as THREE from 'three';
 
 export const FOIL_UNIFORMS = () => ({
-  uFoil: { value: 0 }, uMask: { value: 0 }, uFoilStrength: { value: 0.85 },
-  uFoil2: { value: 0 }, uMask2: { value: 0 }, uFoil2Strength: { value: 0.7 },
+  uMask: { value: 0 }, uFoilStrength: { value: 0.85 },
+  uMask2: { value: 0 }, uFoil2Strength: { value: 0.7 },
   uComposite: { value: 0 }, uEmboss: { value: 0 }, uCardMM: { value: new THREE.Vector2(63, 88) },
   uBehind: { value: 0 }, uGlare: { value: 0.6 },
 });
 
-/** copies the builder's foil settings into a material's uniforms */
-export function setFoil(mat, s, cardMM) {
-  const u = mat.uniforms;
-  u.uFoil.value = s.foil;
-  u.uMask.value = s.mask;
-  u.uFoilStrength.value = s.foilStrength;
-  u.uFoil2.value = s.foil2;
-  u.uMask2.value = s.mask2;
-  u.uFoil2Strength.value = s.foil2Strength;
-  u.uComposite.value = s.composite;
-  u.uEmboss.value = s.emboss;
-  u.uBehind.value = s.behind ?? 0;
-  u.uGlare.value = s.glare ?? 0.6;
-  if (cardMM) u.uCardMM.value.set(cardMM.w, cardMM.h);
-}
-
 export const FOIL_GLSL = /* glsl */ `
-  uniform int uFoil, uMask, uFoil2, uMask2, uComposite;
+  // the finish is compiled in (face.ts showFace sets FOIL), so the shader holds that finish's code alone
+  const int uFoil = FOIL, uFoil2 = 0;
+  uniform int uMask, uMask2, uComposite;
   uniform float uFoilStrength, uFoil2Strength, uEmboss, uBehind, uGlare;
   uniform vec2 uCardMM;
   // how much this point is the art's subject (0 the frame and the background); set by the art layers from the depth

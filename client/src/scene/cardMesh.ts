@@ -4,7 +4,7 @@ import type { CardState } from '../protocol';
 import { CANVAS_FONT, cardBackTexture, cardFaceTexture, roundRect } from './textures';
 import { CardStatus, type StatusContext } from './cardStatus';
 import { onSettings, settings, type Settings } from '../settings';
-import { faceAssets, faceMaterial, releaseFace, showFace } from '../rebuilt/face';
+import { faceAssets, faceMaterial, releaseFace, setLook, showFace } from '../rebuilt/face';
 import { SLEEVE_FOR_FINISH, sleeveMaterial } from '../rebuilt/sleeve.js';
 import { BLING_OWNER, CLOCK } from '../rebuilt/common.js';
 
@@ -315,10 +315,12 @@ function addDissolve(mat: THREE.MeshStandardMaterial, uniforms: { uDissolve: { v
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
+         #ifdef DISSOLVE
          float dn = dNoise(vDUv * 7.0) * 0.6 + dNoise(vDUv * 23.0) * 0.4;
          float edge = dn - uDissolve * 1.15;
          if (uDissolve > 0.0 && edge < 0.0) discard;
-         totalEmissiveRadiance += uEdge * smoothstep(0.08, 0.0, edge) * step(0.001, uDissolve) * 4.0;`,
+         totalEmissiveRadiance += uEdge * smoothstep(0.08, 0.0, edge) * step(0.001, uDissolve) * 4.0;
+         #endif`,
       )
       // phased out: 70% desaturated, at 30% opacity
       .replace(
@@ -374,6 +376,50 @@ export function foilMaterial(etched: boolean): THREE.ShaderMaterial {
         }
         gl_FragColor = vec4(col * uStrength, 1.0);
       }`,
+  });
+}
+
+/**
+ * The dissolve is compiled into a card's material only while it dissolves: a shader that can discard loses the GPU's
+ * hidden-surface removal, so every card in a pile was shaded in full under the ones over it.
+ */
+function setDissolving(mat: THREE.Material, on: boolean): void {
+  const defines = (mat.defines ??= {});
+  if ('DISSOLVE' in defines === on) return;
+  if (on) defines.DISSOLVE = '';
+  else delete defines.DISSOLVE;
+  mat.needsUpdate = true;
+}
+
+/**
+ * The dissolving versions of the cards' shaders, compiled ahead (and kept, by holding a material of each) so the first
+ * card to die doesn't stall the game while its shader is made: each drawn once, too small to see, on the table and in
+ * the hand's pass.
+ */
+export function warmDissolves(scene: THREE.Scene): void {
+  const shared = { uDissolve: { value: 0 }, uEdge: { value: new THREE.Color() }, uPhase: { value: 0 } };
+  const draw = (mat: THREE.Material, onTable: boolean): THREE.Mesh => {
+    mat.toneMapped = onTable;
+    setDissolving(mat, true);
+    const m = new THREE.Mesh(FACE_GEO, mat);
+    m.scale.setScalar(1e-6);
+    m.frustumCulled = false;
+    m.layers.set(onTable ? 0 : OVERLAY_LAYER);
+    m.onAfterRender = () => { m.visible = false; };
+    scene.add(m);
+    return m;
+  };
+  const faces: THREE.Mesh[] = [];
+  for (const onTable of [true, false]) {
+    const printed = new THREE.MeshStandardMaterial({ map: cardBackTexture(), emissiveMap: cardBackTexture(), emissive: 0xffffff });
+    addDissolve(printed, shared);
+    draw(printed, onTable);
+  }
+  // the 3D face in Card Bling's look (again when the look changes)
+  onSettings((st) => {
+    if (st.cardStyle !== '3d') return;
+    if (!faces.length) for (const onTable of [true, false]) faces.push(draw(faceMaterial(shared), onTable));
+    for (const m of faces) if (setLook(m.material as THREE.ShaderMaterial, st.cardFinish, st.cardFrame)) m.visible = true;
   });
 }
 
@@ -456,10 +502,8 @@ export class CardObject {
     this.back.rotation.y = Math.PI;
     this.back.position.z = -0.011;
     this.edge = new THREE.Mesh(EDGE_GEO, new THREE.MeshStandardMaterial({ color: '#0d0d10', roughness: 0.8 }));
-    for (const m of [this.front, this.back, this.edge]) {
-      m.castShadow = true;
-      m.userData.cardId = state.id;
-    }
+    for (const m of [this.front, this.back, this.edge]) m.userData.cardId = state.id;
+    this.castShadows();
 
     this.glowMat = new THREE.MeshBasicMaterial({
       map: glowTexture(),
@@ -529,6 +573,7 @@ export class CardObject {
   /** a 3D material set for where the card is: lit and tone mapped on the table, true colours in the hand */
   private dress(m: THREE.ShaderMaterial): THREE.ShaderMaterial {
     m.uniforms.uLit.value = this.onTable ? TABLE_LIT : 1;
+    if (m === this.rebuilt) setDissolving(m, this.dissolve.uDissolve.value > 0);
     const see = this.phase > 0;
     if (m.toneMapped !== this.onTable || m.transparent !== see) {
       m.toneMapped = this.onTable;
@@ -843,7 +888,7 @@ export class CardObject {
     const was = this.onTable;
     this.onTable = onTable;
     if (was !== onTable) this.status.sync(this.state, onTable, this.statusContext);
-    for (const m of [this.front, this.back, this.edge]) m.castShadow = onTable;
+    this.castShadows();
     // screen-space cards draw in the overlay pass, after bloom/tone mapping, so their art keeps its true colour
     for (const m of [this.front, this.back, this.edge, this.badge, this.tokenTag, ...(this.mustTag ? [this.mustTag] : []), ...(this.castTag ? [this.castTag] : []), ...(this.foil ? [this.foil] : []), this.speedMark, ...this.speedDims]) m.layers.set(onTable ? 0 : OVERLAY_LAYER);
     for (const m of this.blingMats()) this.dress(m);
@@ -854,6 +899,12 @@ export class CardObject {
       mat.toneMapped = onTable;
       mat.needsUpdate = true;
     }
+  }
+
+  /** The card's body casts its shadow; the faces, the same shape, only while the body is hidden (phased out). */
+  private castShadows(): void {
+    this.edge.castShadow = this.onTable;
+    this.front.castShadow = this.back.castShadow = this.onTable && !this.edge.visible;
   }
 
   /** Shown greyed out: looked at but not usable right now (a stashed card on someone else's turn). */
@@ -870,6 +921,7 @@ export class CardObject {
   /** 0 → intact, 1 → gone. */
   setDissolve(v: number, edge?: THREE.ColorRepresentation): void {
     this.dissolve.uDissolve.value = v;
+    for (const m of [this.frontMat, this.backMat, this.rebuilt]) if (m) setDissolving(m, v > 0);
     if (edge) this.dissolve.uEdge.value.set(edge);
     this.badge.visible = v === 0 && this.badge.visible;
   }
@@ -912,6 +964,7 @@ export class CardObject {
       }
       for (const m of this.blingMats()) this.dress(m);
       this.edge.visible = this.phase < 0.5;
+      this.castShadows();
     }
     if (this.foil?.visible) {
       const u = (this.foil.material as THREE.ShaderMaterial).uniforms;

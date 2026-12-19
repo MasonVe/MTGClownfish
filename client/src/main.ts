@@ -19,6 +19,7 @@ import { Input, type AimTarget } from './game/input';
 import { CameraDirector } from './game/camera';
 import { CONVOKE_INPUT, Hud } from './ui/hud';
 import { TableTalk } from './ui/talk';
+import { stepAmbient } from './ui/ambient';
 import { manaWheel } from './ui/manaWheel';
 import { countPicker } from './ui/countPicker';
 import { sfx } from './audio';
@@ -1172,6 +1173,7 @@ function handTopFromBottom(): number {
 const talk = new TableTalk(document.getElementById('hud')!, (id) => hud.badgeCenter(id), (id) => id === table.localId, (text) => bridge.talk(text), (id, accept) => bridge.answerOffer(id, accept),
   () => ({ id: table.localId, name: table.state?.players.find((p) => p.id === table.localId)?.name ?? 'You' }));
 stage.onTick(() => talk.follow());
+stage.onTick((dt) => stepAmbient(dt));
 
 // player plates track their table anchors every frame
 stage.onTick(() => {

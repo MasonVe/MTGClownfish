@@ -65,8 +65,12 @@ export interface FaceAssets {
   plate: { map: THREE.Texture; depth: THREE.Texture } | null;
   /** the materials showing this face, to update when its depth or plate arrive */
   users: Set<THREE.ShaderMaterial>;
-  /** settles once its depth and clean plate are in (or couldn't be made) */
+  /** the art, for making its clean plate */
+  url: string | null;
+  /** settles once its depth is in (or couldn't be made) */
   ready: Promise<void>;
+  /** the same for its clean plate, once a look has wanted it (faceReady) */
+  plateReady: Promise<void> | null;
 }
 
 const faces = new Map<string, Promise<FaceAssets | null>>();
@@ -176,7 +180,7 @@ async function buildFace(state: CardState, json: any): Promise<FaceAssets | null
     return baked.get(fullArt)!;
   };
 
-  const assets: FaceAssets = { panel, kind: fk, text, art: null, aspect: 1.37, depth: null, threshold: 0.3, plate: null, users: new Set(), ready: Promise.resolve() };
+  const assets: FaceAssets = { panel, kind: fk, text, art: null, aspect: 1.37, depth: null, threshold: 0.3, plate: null, users: new Set(), url: null, ready: Promise.resolve(), plateReady: null };
   const url: string | null = face.art;
   if (url) {
     const img = await loadImage(url).catch(() => null);
@@ -187,7 +191,8 @@ async function buildFace(state: CardState, json: any): Promise<FaceAssets | null
       t.needsUpdate = true;
       assets.art = t;
       assets.aspect = img.width / img.height;
-      // the depth and the plate follow when they're ready (the warm-up has usually made them already)
+      // the depth follows when it's ready (the warm-up has usually made it already); the plate when a look wants it
+      assets.url = url;
       assets.ready = withDepth(assets, url).catch(() => {});
     }
   }
@@ -221,6 +226,20 @@ async function withDepth(a: FaceAssets, url: string): Promise<void> {
   a.depth = depthTexture(depth);
   a.threshold = subjectThreshold(depth);
   for (const m of a.users) applyMaps(m, a);
+}
+
+/**
+ * Settles once everything this look shows of a face is in. The clean plate is only for the pop-out, which only a
+ * bordered card has: the other frames never make or load one (it's the slowest part of preparing an art).
+ */
+export function faceReady(a: FaceAssets, look: Look): Promise<void> {
+  if (look.frame !== 'bordered' || !a.url) return a.ready;
+  return (a.plateReady ??= a.ready.then(() => withPlate(a, a.url!)).catch(() => {}));
+}
+
+async function withPlate(a: FaceAssets, url: string): Promise<void> {
+  const depth = await depthOf(url).catch(() => null);
+  if (!depth) return;
   let kept = await plateOf(url, depth);
   if (!kept) {
     await ensurePlate(url, depth).catch(() => null);
@@ -246,6 +265,18 @@ function applyMaps(m: THREE.ShaderMaterial, a: FaceAssets): void {
   u.uHasPlate.value = a.plate && u.uPop.value > 0 ? 1 : 0;
 }
 
+/**
+ * The finish and the frame are compiled in, so the shader holds only what this look shows (with every finish in it, it
+ * took several times the GPU's work to draw any one). Whether that changed the material.
+ */
+export function setLook(m: THREE.ShaderMaterial, finish: CardFinish, frame: CardFrame): boolean {
+  const FOIL = FINISHES[finish].foil, FRAME = frame === 'bordered' ? 0 : frame === 'fullart' ? 2 : 1;
+  if (m.defines.FOIL === FOIL && m.defines.FRAME === FRAME) return false;
+  Object.assign(m.defines, { FOIL, FRAME });
+  m.needsUpdate = true;
+  return true;
+}
+
 /** Shows a face's assets on a face material, the Card Bling way. */
 export function showFace(m: THREE.ShaderMaterial, a: FaceAssets, look: Look): void {
   const prev = m.userData.assets as FaceAssets | undefined;
@@ -255,7 +286,7 @@ export function showFace(m: THREE.ShaderMaterial, a: FaceAssets, look: Look): vo
   const u = m.uniforms;
   setPanel(u, a.panel, a.kind);
   const bordered = look.frame === 'bordered';
-  u.uBorderless.value = bordered ? 0 : look.frame === 'fullart' ? 2 : 1;
+  void faceReady(a, look);
   u.uText.value = a.text(look.frame === 'fullart');
   u.uScrim.value = look.frame === 'fullart' ? 0.7 : 0;
   u.uPop.value = bordered ? POP : 0;
@@ -263,7 +294,7 @@ export function showFace(m: THREE.ShaderMaterial, a: FaceAssets, look: Look): vo
   if (w) u.uArtWin.value.set(w.x, w.y, w.w, w.h);
   applyMaps(m, a);
   const f = FINISHES[look.finish];
-  u.uFoil.value = f.foil;
+  setLook(m, look.finish, look.frame);
   // on a bordered card, the whole card or its frame alone (polished gold is always the frame's)
   u.uMask.value = bordered && look.on === 'frame' ? 1 : f.mask;
   u.uFoilStrength.value = f.strength;
@@ -279,6 +310,7 @@ export function releaseFace(m: THREE.ShaderMaterial): void {
 /** The face material (one per card object: the dissolve, phase and tint are its own). shared: the card's dissolve. */
 export function faceMaterial(shared: any): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
+    defines: { FOIL: 0, FRAME: 0 } as Record<string, unknown>,
     uniforms: {
       ...cardUniforms(shared),
       ...frameUniforms(),

@@ -13,7 +13,7 @@ import type { CardState } from '../protocol';
 import { settings } from '../settings';
 import { cardImageUrl, cardZoomUrl, setOfflineFace } from '../scene/textures';
 import { BLING_OWNER } from './common.js';
-import { faceAssets, faceMaterial, showFace, type FaceAssets, type Look } from './face';
+import { faceAssets, faceMaterial, faceReady, showFace, type FaceAssets, type Look } from './face';
 
 const W = 672;
 const H = 936;
@@ -68,7 +68,7 @@ function render(key: string, name: string | undefined, assets: () => Promise<Fac
       const a = await assets();
       if (!a || !renderer) return null;
       // its depth and plate, if they come soon (a card seen before has them at once)
-      await Promise.race([a.ready, new Promise((r) => setTimeout(r, 4000))]);
+      await Promise.race([faceReady(a, look), new Promise((r) => setTimeout(r, 4000))]);
       rig ??= makeRig();
       const { rt, scene, cam, mat } = rig;
       showFace(mat, a, look);

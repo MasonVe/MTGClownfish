@@ -21,6 +21,8 @@ export const SLEEVE_FOR_FINISH = { none: 0, ghost: 1, molten: 2, aurora: 3, diam
 /** shared: the card object's dissolve and phase uniforms (common.js) */
 export function sleeveMaterial(shared, kind) {
   return new THREE.ShaderMaterial({
+    // (a sleeve discards its rounded corners anyway)
+    defines: { DISSOLVE: '' },
     uniforms: {
       ...cardUniforms(shared),
       uKind: { value: kind }, uGlare: { value: 0.6 },

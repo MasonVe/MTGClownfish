@@ -720,7 +720,7 @@
   pointer-events: none;
   box-shadow: 0 0 34px rgba(245, 220, 154, 0.75), 0 0 0 5px rgba(255, 236, 180, 0.35);
   opacity: 0;
-  animation: glow-breathe 1.2s ease-in-out infinite;
+  animation: glow-breathe 1.2s ease-in-out infinite paused; /* stepped with the table: ui/ambient.ts */
 }
 
 .badge.defending .medal::after,
@@ -2386,7 +2386,7 @@ textarea {
   pointer-events: auto;
   transform: translateX(-50%);
   filter: drop-shadow(0 0 6px rgba(255, 210, 110, 0.85)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6));
-  animation: crown-bob 2.6s ease-in-out infinite;
+  animation: crown-bob 2.6s ease-in-out infinite paused; /* stepped with the table: ui/ambient.ts */
 }
 
 .monarch-crown svg {
@@ -2424,7 +2424,7 @@ textarea {
 
 .dungeon-mark.initiative .torch {
   box-shadow: 0 0 10px rgba(255, 140, 40, 0.9);
-  animation: torch-flicker 1.4s ease-in-out infinite;
+  animation: torch-flicker 1.4s ease-in-out infinite paused; /* stepped with the table: ui/ambient.ts */
 }
 
 .dungeon-mark .room {
@@ -2473,7 +2473,8 @@ textarea {
   -webkit-mask: radial-gradient(circle, transparent 0 calc(50% - 3px), #000 calc(50% - 2px) 50%, transparent calc(50% + 1px));
   mask: radial-gradient(circle, transparent 0 calc(50% - 3px), #000 calc(50% - 2px) 50%, transparent calc(50% + 1px));
   filter: drop-shadow(0 0 6px rgba(255, 210, 110, 0.9));
-  animation: turn-ring 6s linear infinite;
+  will-change: transform;
+  animation: turn-ring 6s linear infinite paused; /* stepped with the table: ui/ambient.ts */
 }
 
 @keyframes turn-ring {

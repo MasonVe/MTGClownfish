@@ -1777,13 +1777,17 @@ export class Hud {
           extras.push(`⚔ ${dmg} from ${name}`);
         }
       }
-      plate.querySelector('.extras')!.textContent = extras.join(' · ');
+      // (this runs every frame: the page is touched only where something changed, or it's laid out again each time)
+      const extrasEl = plate.querySelector('.extras')!;
+      const extrasText = extras.join(' · ');
+      if (extrasEl.textContent !== extrasText) extrasEl.textContent = extrasText;
       this.crownAndTorch(plate, p);
       const mana = plate.querySelector<HTMLDivElement>('.mana')!;
-      mana.innerHTML = '';
-      for (const [color, n] of Object.entries(p.mana)) {
-        const pip = h('span', `pip pip-${color}`, String(n));
-        mana.append(pip);
+      const pool = Object.entries(p.mana);
+      const poolKey = pool.map(([color, n]) => color + n).join(',');
+      if ((mana.dataset.v ?? '') !== poolKey) {
+        mana.dataset.v = poolKey;
+        mana.replaceChildren(...pool.map(([color, n]) => h('span', `pip pip-${color}`, String(n))));
       }
     }
     this.noteCommanders(state);

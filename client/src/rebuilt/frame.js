@@ -69,8 +69,7 @@ export const frameUniforms = () => ({
       uBodyCol: { value: new THREE.Color() }, uBodyCol2: { value: new THREE.Color() },
       uPlateCol: { value: new THREE.Color() }, uPlateCol2: { value: new THREE.Color() },
       uBoxCol: { value: new THREE.Color() }, uSplit: { value: 0 }, uTexA: { value: 0 }, uTexB: { value: 0 },
-      uTexAmt: { value: 1 }, uAt: { value: new THREE.Vector2() },
-      uBorderless: { value: 0 },
+      uAt: { value: new THREE.Vector2() },
 });
 
 /**
@@ -89,8 +88,8 @@ export const FRAME_GLSL = /* glsl */ `
       uniform vec4 uBox[MAX_BOXES]; uniform vec2 uBoxP[MAX_BOXES]; uniform int uBoxN;
       uniform float uStyle;
       uniform vec3 uBodyCol, uBodyCol2, uPlateCol, uPlateCol2, uBoxCol;
-      uniform float uSplit, uTexA, uTexB, uTexAmt;
-      uniform float uBorderless;
+      uniform float uSplit, uTexA, uTexB;
+      const float uBorderless = float(FRAME);  // compiled in (face.ts showFace): 0 bordered, 1 borderless, 2 full art
       uniform vec2 uAt;
       float sdBox(vec2 p, vec4 b, float r) { vec2 q = abs(p - b.xy) - (b.zw - r); return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
       float plates(vec2 p) {
@@ -160,8 +159,15 @@ export const FRAME_GLSL = /* glsl */ `
         return base * (0.88 + 0.2 * fbm(p * 0.5));   // colourless: smooth grey stone
       }
       vec4 frameShade(vec2 p, vec3 V, vec3 Lt, float T, out float part) {
+        part = 0.0;  // 0 border, 1 body, 2 plate, 3 text box, 4 art window
+        // full art: no frame at all (no border, bars or boxes); the art runs to the card's edge
+        if (uBorderless > 1.5) return vec4(0.0);
         float body = sdBox(p, uBody, uBodyR), win = windows(p), pl = plates(p);
         vec2 bp; float bx = boxes(p, bp);
+        bool bare = pl >= 0.0 && bx >= 0.0;
+        // nothing of the frame here (an art window, or a borderless card's body): worked out no further
+        if (bare && win < 0.0) { part = 4.0; return vec4(0.0); }
+        if (bare && body < 0.0 && uBorderless > 0.5) { part = 1.0; return vec4(0.0); }
         float e = 0.08, h0 = height(p);
         vec3 N = normalize(vec3(-(height(p + vec2(e, 0.0)) - h0) / e, (height(p + vec2(0.0, e)) - h0) / e, 1.0));
         vec3 H = normalize(Lt + V);
@@ -171,15 +177,13 @@ export const FRAME_GLSL = /* glsl */ `
         float split = uSplit > 1.5 ? smoothstep(-1.5, 1.5, p.x - uSize.x * 0.5) : 0.0;
         float plateSplit = uSplit > 0.5 ? smoothstep(uSize.x * 0.15, uSize.x * 0.85, p.x) : 0.0;
         vec3 col = vec3(0.0055, 0.0052, 0.005) * (0.85 + 0.3 * noise(p * 3.0));
-        part = 0.0;  // 0 border, 1 body, 2 plate, 3 text box, 4 art window
         float alpha = 1.0;
-        if (body < 0.0) {
-          vec3 base = mix(surface(uTexA, p, uBodyCol), surface(uTexB, p, uBodyCol2), split);
-          vec3 flat_ = mix(uBodyCol, uBodyCol2, split) * (0.85 + 0.25 * fbm(p * 0.45));
-          col = mix(flat_, base, uTexAmt);
+        // (under a plate or a text box the body doesn't show)
+        if (body < 0.0 && bare) {
+          col = split < 1.0 ? surface(uTexA, p, uBodyCol) : vec3(0.0);
+          if (split > 0.0) col = mix(col, surface(uTexB, p, uBodyCol2), split);
           col *= 1.0 - mix(0.18, 0.1, uStyle) * smoothstep(-2.5, 0.0, body);
           part = 1.0;
-          if (uBorderless > 0.5) alpha = 0.0;
         }
         // the windows' lip just outside them: a dark line (modern), a bevelled edge (old)
         float lip = step(0.0, win) * step(body, 0.0);
@@ -200,9 +204,6 @@ export const FRAME_GLSL = /* glsl */ `
           part = 2.0;
           alpha = uBorderless > 0.5 ? 0.88 : 1.0;
         }
-        if (win < 0.0 && pl >= 0.0 && bx >= 0.0) { alpha = 0.0; part = 4.0; }
-        // full art: no frame at all (no border, bars or boxes); the art runs to the card's edge
-        if (uBorderless > 1.5) alpha = 0.0;
 
         // ---- the light: soft diffuse off the relief, a low-gloss sheen on the plates and boxes
         float diff = 0.62 + 0.5 * max(dot(N, Lt), 0.0);
@@ -221,7 +222,7 @@ export const FRAME_GLSL = /* glsl */ `
         for (int k = 0; k < 2; k++) {
           int kind = k == 0 ? uFoil : uFoil2;
           if (kind != 8) continue;
-          float m = foilMask(k == 0 ? uMask : uMask2, 0.0, isFrame, isBody, isBar, 0.5) * (part == 4.0 ? 0.0 : 1.0);
+          float m = foilMask(k == 0 ? uMask : uMask2, 0.0, isFrame, isBody, isBar, 0.5);
           float amt = k == 0 ? uFoilStrength : uFoil2Strength;
           vec3 F0 = vec3(1.0, 0.76, 0.33);
           float nv = max(dot(Ne, V), 0.0);

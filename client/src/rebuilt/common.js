@@ -49,11 +49,17 @@ export const CARD_FX_GLSL = /* glsl */ `
   float dNoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.0-2.0*f);
     return mix(mix(dHash(i), dHash(i+vec2(1,0)), u.x), mix(dHash(i+vec2(0,1)), dHash(i+vec2(1,1)), u.x), u.y); }
   void cardFx(inout vec3 col, inout float alpha, vec2 uv) {
-    float dn = dNoise(uv * 7.0) * 0.6 + dNoise(uv * 23.0) * 0.4;
-    float edge = dn - uDissolve * 1.15;
-    if (uDissolve > 0.0 && edge < 0.0) discard;
     col *= uTint * uLit;
-    col += uEdge * smoothstep(0.08, 0.0, edge) * step(0.001, uDissolve) * 4.0;
+    // compiled in only while the card dissolves: a shader that can discard loses the GPU's hidden-surface removal,
+    // and every card in a pile would be worked out in full under the ones over it
+    #ifdef DISSOLVE
+    if (uDissolve > 0.0) {
+      float dn = dNoise(uv * 7.0) * 0.6 + dNoise(uv * 23.0) * 0.4;
+      float edge = dn - uDissolve * 1.15;
+      if (edge < 0.0) discard;
+      col += uEdge * smoothstep(0.08, 0.0, edge) * step(0.001, uDissolve) * 4.0;
+    }
+    #endif
     // phased out: 70% grey, at 30% opacity
     float pg = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(col, vec3(pg), 0.7 * uPhase);

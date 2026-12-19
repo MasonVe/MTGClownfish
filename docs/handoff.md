@@ -382,6 +382,16 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
   - macOS GPU "Device Utilization" (`ioreg -c IOAccelerator`) is only a rough guide (it's relative to the GPU's
     current clock).
   - Bridge: `ps`, `jstack` samples, `jstat -gcutil`.
+  - GPU power is the number that matters for heat, and can be read without root: IOReport's "Energy Model" group,
+    channel "GPU Energy" (mJ between two samples). Take the median of 1 s samples, drop the odd 0, and subtract what
+    the Mac uses with the table not drawing. GPU *time* misleads: it stretches as the clock drops.
+  - Measure with the user's own settings. On 2026-12-19 the 3D cards (molten, full art) were about 85% of the GPU's
+    power at an idle prompt; every earlier pass had measured printed cards.
+  - A locked screen throttles hidden windows to 1 fps: use Electron's `offscreen` mode then.
+  - Rules that keep it cool: a card's finish and frame are compiled in (`setLook` in `rebuilt/face.ts`), never chosen
+    by a uniform; `discard` is compiled in only while a card dissolves; the hand's pass has its own root scene
+    (`Stage.overlay`); endless CSS animations are `paused` and listed in `ui/ambient.ts`; per-frame HUD code writes to
+    the page only when something changed.
 
 ## Conventions
 

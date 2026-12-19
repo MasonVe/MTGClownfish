@@ -13,6 +13,7 @@
 
 import type { CardState } from '../protocol';
 import { cardArtUrl } from '../scene/textures';
+import { settings } from '../settings';
 import { depthOf, ensurePlate, hasPlate, watchModelDownload } from './prepare';
 
 export interface ArtCard { name: string; set?: string; cn?: string; n: number; mv: number; land: boolean; commander?: boolean }
@@ -83,6 +84,11 @@ export function startWarmUp(decks: ArtDeck[] | undefined): void {
     }
   });
   job.platesDone = job.depthDone.then(async () => {
+    // only a bordered card's subject pops out of its frame, so only it needs the clean plate behind
+    if (settings.cardFrame !== 'bordered') {
+      status.stage = 'Ready';
+      return;
+    }
     status.stage = 'Painting in behind the subjects';
     status.done = 0;
     for (const it of items) {

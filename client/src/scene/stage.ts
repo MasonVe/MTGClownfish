@@ -80,6 +80,12 @@ function sceneRatio(resolution = settings.resolution): number {
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
+  /**
+   * The same scene under a root of its own, for the hand's pass (renderOverlay). three keeps its lighting state per
+   * root, and no light reaches that pass: drawn from one root, the two passes undid each other's state and every lit
+   * material was set up again for every draw of every frame.
+   */
+  private readonly overlay = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   /** Children of this group stay fixed to the screen (the local hand lives here). */
   readonly cameraRig = new THREE.Group();
@@ -153,6 +159,9 @@ export class Stage {
 
     this.scene.background = new THREE.Color('#07060a');
     this.scene.fog = new THREE.Fog('#07060a', 70, 140);
+    // (only listed, not added: the scene stays its own root)
+    this.overlay.children.push(this.scene);
+    this.overlay.fog = this.scene.fog;
 
     this.buildLights();
     this.buildTable();
@@ -225,7 +234,7 @@ export class Stage {
       this.wake();
     });
     this.resize();
-    this.renderer.setAnimationLoop((now: number) => this.frame(now));
+    requestAnimationFrame(this.loop);
   }
 
   /** Draw at the full frame rate for a while (seconds): input, incoming changes. */
@@ -738,6 +747,24 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
+  /**
+   * Asks for the next display refresh; while the table is still, only shortly before its next frame is due. Asking for
+   * every one has the browser make a whole frame of the page 120 times a second (ProMotion) to draw 30 of them.
+   */
+  private refresh = 1000 / 60; // the display's refresh interval (ms): the shortest seen
+  private lastRefresh = 0;
+  private readonly loop = (now: number): void => {
+    const gap = now - this.lastRefresh;
+    this.lastRefresh = now;
+    if (gap > 3 && gap < this.refresh) this.refresh = gap;
+    this.frame(now);
+    // asked for within one refresh of when it's due, the next refresh is the one. Only over the still table's long
+    // waits: in motion a timer waking late would now and then drop a frame
+    const wait = this.nextFrameAt - performance.now() - this.refresh * 0.7;
+    if (wait > this.refresh) window.setTimeout(() => requestAnimationFrame(this.loop), wait);
+    else requestAnimationFrame(this.loop);
+  };
+
   private frame(now: number): void {
     // the display refreshes at 60-144 Hz; draw only as often as the setting asks (Auto: 60 fps while
     // anything moves, 30 when the table is still, where the lava and embers drift slowly enough to look the same)
@@ -822,14 +849,11 @@ export class Stage {
    */
   private renderOverlay(): void {
     const r = this.renderer;
-    const bg = this.scene.background;
     r.autoClear = false;
-    this.scene.background = null;
     r.clearDepth();
     this.camera.layers.set(OVERLAY_LAYER);
-    r.render(this.scene, this.camera);
+    r.render(this.overlay, this.camera);
     this.camera.layers.set(0);
-    this.scene.background = bg;
     r.autoClear = true;
   }
 
