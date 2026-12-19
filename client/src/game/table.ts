@@ -1632,7 +1632,7 @@ export class Table {
       this.magic.wound(at, amount, null, targetPlayer != null);
       if (targetPlayer != null) {
         this.floatAtPlayer(targetPlayer, `−${amount}`, 'damage', amount >= 4);
-        this.playerHit(targetPlayer, amount, at);
+        this.playerHit(targetPlayer, amount, at, null);
       } else if (targetCard != null) {
         this.floatAtCard(targetCard, `−${amount}`);
         this.cards.get(targetCard)?.hurt();
@@ -1716,7 +1716,7 @@ export class Table {
           this.showLifeLoss(targetPlayer, lost);
           if (lost > 0) this.floatAtPlayer(targetPlayer, `−${lost}`, 'damage', true);
           this.stage.addShake(Math.min(1.1, 0.25 + lost * 0.08));
-          this.playerHit(targetPlayer, lost, targetPos);
+          this.playerHit(targetPlayer, lost, targetPos, srcPos);
         } else if (targetCard != null) {
           this.floatAtCard(targetCard, `−${amount}`, true);
           const t = this.cards.get(targetCard);
@@ -1826,10 +1826,10 @@ export class Table {
   }
 
   /** A player takes damage: their plate recoils; for you, the whole picture lurches and reddens. */
-  private playerHit(pid: number, amount: number, at: THREE.Vector3): void {
+  private playerHit(pid: number, amount: number, at: THREE.Vector3, blow: THREE.Vector3 | null): void {
     const heavy = Math.min(1, amount / 6);
     this.onPlayerHit?.(pid, amount);
-    this.bleed(pid, amount, at);
+    this.bleed(pid, amount, at, blow);
     const v = at.clone().project(this.stage.camera);
     const screen = { x: v.x * 0.5 + 0.5, y: v.y * 0.5 + 0.5 };
     if (pid === this.localId) {
@@ -1842,35 +1842,49 @@ export class Table {
   }
 
   /**
-   * Blood flung from a player who's been hit, out from behind their badge and over the table toward the middle of the
-   * screen: the harder the blow, the more of it and the farther. Aimed on screen, since the badge is drawn over the
-   * table: each drop comes down clear of it, wherever the HUD has put it and whatever the camera is looking at.
+   * Blood flung from a player who's been hit, the way the blow was going: in from the attacker, through them, and out
+   * from behind their badge on the far side (`blow`: where it came from; null, a blast from no one place, all round).
+   * The harder the blow, the more of it and the farther. Aimed on screen, since the badge is drawn over the table: each
+   * drop comes down clear of it. Badges mostly stand at the edges, so where there's no floor straight behind one the
+   * blood fans out to the sides, but never back at the attacker.
    */
-  private bleed(pid: number, amount: number, from: THREE.Vector3): void {
+  private bleed(pid: number, amount: number, from: THREE.Vector3, blow: THREE.Vector3 | null): void {
     const plate = this.plateRect?.(pid);
     const w = window.innerWidth, h = window.innerHeight;
     const s = this.toScreen(from);
     const half = plate && plate.width > 0 ? { x: plate.width / 2, y: plate.height / 2 } : { x: 50, y: 50 };
     const c = plate && plate.width > 0 ? { x: plate.left + half.x, y: plate.top + half.y } : s;
+    // your hand covers the table below your own badge, and the row of buttons its top
+    const floor = Math.max(this.plateRect?.(this.localId)?.bottom ?? h, c.y) + 8;
+    const top = Math.min(52, c.y);
     const power = Math.min(1, amount / 10);
-    const inward = Math.atan2(h * 0.45 - c.y, w / 2 - c.x);
     const start = this.screenToTable(c, from);
-    // table units a pixel covers there, so it looks the same however close the camera is
-    const unit = this.screenToTable({ x: c.x + Math.cos(inward) * 60, y: c.y + Math.sin(inward) * 60 }, from).distanceTo(start) / 60;
+    // table units a pixel covers there (measured toward the middle), so it looks the same however close the camera is
+    const mid = Math.atan2(h * 0.45 - c.y, w / 2 - c.x);
+    const unit = this.screenToTable({ x: c.x + Math.cos(mid) * 60, y: c.y + Math.sin(mid) * 60 }, from).distanceTo(start) / 60;
+    const b = blow ? this.toScreen(blow) : null;
+    const along = b && Math.hypot(c.x - b.x, c.y - b.y) > 1 ? Math.atan2(c.y - b.y, c.x - b.x) : null;
+    /** how far from the badge's middle it ends, and the window does, that way */
+    const clearAt = (dx: number, dy: number) => Math.min(half.x / Math.max(1e-3, Math.abs(dx)), half.y / Math.max(1e-3, Math.abs(dy)));
+    const roomAt = (dx: number, dy: number) =>
+      Math.min((dx > 0 ? w - 10 - c.x : c.x - 10) / Math.max(1e-3, Math.abs(dx)), (dy > 0 ? Math.min(h, floor) - c.y : c.y - top) / Math.max(1e-3, Math.abs(dy)));
     const big = 2 + Math.min(4, Math.floor(amount / 3));
     const drops: { x: number; z: number; size: number }[] = [];
     for (let i = 0; i < 12 + Math.min(22, Math.round(amount * 2)); i++) {
-      // most of it straight ahead, thinning out to the sides
-      const a = inward + (Math.random() - Math.random()) * 1.25;
-      const dx = Math.cos(a), dy = Math.sin(a);
-      const clear = Math.min(half.x / Math.max(1e-3, Math.abs(dx)), half.y / Math.max(1e-3, Math.abs(dy)));
       const heavy = i < big;
       const size = heavy ? 24 + Math.random() * (14 + 18 * power) : 5 + Math.random() * Math.random() * 18;
-      const reach = clear + size * 0.6 + (heavy ? 10 + Math.random() * (50 + 90 * power) : 6 + Math.random() * (110 + 200 * power));
-      const x = c.x + dx * reach, y = c.y + dy * reach;
-      if (x < 10 || x > w - 10 || y < 10 || y > h - 10) continue;
-      const to = this.screenToTable({ x, y }, from);
-      drops.push({ x: to.x, z: to.z, size: size * unit });
+      // straight on with the blow if there's floor there, else wider and wider of it, up to square across
+      for (let k = 0; k < 10; k++) {
+        const a = along == null ? Math.random() * Math.PI * 2 : along + (Math.random() - Math.random()) * Math.min(1.6, 0.6 + k * 0.17);
+        const dx = Math.cos(a), dy = Math.sin(a);
+        const near = clearAt(dx, dy) + size * 0.6;
+        const room = roomAt(dx, dy) - near;
+        if (room < (heavy ? size * 0.7 : 6)) continue;
+        const reach = near + Math.min(room, heavy ? 10 + Math.random() * (50 + 90 * power) : 6 + Math.random() * (110 + 200 * power));
+        const to = this.screenToTable({ x: c.x + dx * reach, y: c.y + dy * reach }, from);
+        drops.push({ x: to.x, z: to.z, size: size * unit });
+        break;
+      }
     }
     this.blood.fling(start, drops);
   }
@@ -1937,7 +1951,7 @@ export class Table {
     if (targetPlayer != null) {
       this.floatAtPlayer(targetPlayer, `−${amount}`, 'damage', amount >= 4);
       this.stage.addShake(Math.min(0.8, 0.1 + amount * 0.05));
-      this.playerHit(targetPlayer, amount, to!);
+      this.playerHit(targetPlayer, amount, to!, from);
     } else if (targetCard != null) {
       this.floatAtCard(targetCard, `−${amount}`);
       const t = this.cards.get(targetCard);
