@@ -720,7 +720,8 @@ export class Magic {
       const dir = v3(r(-1, 1), r(0.2, 1), r(-1, 1)).normalize().addScaledVector(away, 0.6);
       this.add.emit({ pos: at.clone().add(v3(0, 0.5, 0)), vel: dir.multiplyScalar(r(8, 16)), frame: Frame.Streak, color: '#ffd0a0', colorEnd: '#ff3020', size: r(0.3, 0.6), life: r(0.15, 0.3), drag: 4, rot: Math.atan2(dir.x, dir.z) });
     }
-    if (onPlayer || amount >= 3) this.stain(at, power * (onPlayer ? 1.3 : 0.9), away);
+    // (a player's blood is flung clear of their badge, which would hide a stain at their feet: blood.ts)
+    if (!onPlayer && amount >= 3) this.stain(at, power * 0.9, away);
   }
 
   /** Three claw-like slashes across a card that's been struck. */

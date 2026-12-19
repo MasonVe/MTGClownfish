@@ -8,6 +8,7 @@ import { Arrows, colorFor, floatText, Fx, type LinkMark } from '../scene/fx';
 import { CommandAura } from '../scene/commandAura';
 import { tickStatus, type StatusContext } from '../scene/cardStatus';
 import { CardFx, tickFx, type WarpSwirl } from '../scene/cardFx';
+import { Blood } from '../scene/blood';
 import { MonarchDust } from '../scene/monarchDust';
 import { GhostSkulls } from '../scene/ghostSkull';
 import { Frame, Magic, type Hue } from '../scene/magic';
@@ -166,6 +167,7 @@ export class Table {
   private readonly openWarps = new Map<number, Promise<WarpSwirl | null>>();
   /** golden dust over the monarch's mat */
   private readonly monarchDust: MonarchDust;
+  private readonly blood: Blood;
   /** creatures killed by a spell or effect in the update being played, with the colours of what killed them */
   private slain = new Map<number, string>();
   private aimCard: number | null = null;
@@ -212,6 +214,7 @@ export class Table {
       pan: (at) => this.panOf(at),
     });
     this.monarchDust = new MonarchDust(stage);
+    this.blood = new Blood(stage);
     warmDissolves(stage.scene);
     stage.onTick((dt) => {
       tickStatus(dt);
@@ -224,6 +227,7 @@ export class Table {
 
   reset(): void {
     this.monarchDust.setMat(null);
+    this.blood.clear();
     for (const t of this.topLeaving.values()) window.clearTimeout(t);
     this.topLeaving.clear();
     for (const c of this.cards.values()) c.dispose();
@@ -1825,6 +1829,7 @@ export class Table {
   private playerHit(pid: number, amount: number, at: THREE.Vector3): void {
     const heavy = Math.min(1, amount / 6);
     this.onPlayerHit?.(pid, amount);
+    this.bleed(pid, amount, at);
     const v = at.clone().project(this.stage.camera);
     const screen = { x: v.x * 0.5 + 0.5, y: v.y * 0.5 + 0.5 };
     if (pid === this.localId) {
@@ -1834,6 +1839,40 @@ export class Table {
     } else {
       this.stage.hitPulse(0.15 + heavy * 0.35, screen);
     }
+  }
+
+  /**
+   * Blood flung from a player who's been hit, out from behind their badge and over the table toward the middle of the
+   * screen: the harder the blow, the more of it and the farther. Aimed on screen, since the badge is drawn over the
+   * table: each drop comes down clear of it, wherever the HUD has put it and whatever the camera is looking at.
+   */
+  private bleed(pid: number, amount: number, from: THREE.Vector3): void {
+    const plate = this.plateRect?.(pid);
+    const w = window.innerWidth, h = window.innerHeight;
+    const s = this.toScreen(from);
+    const half = plate && plate.width > 0 ? { x: plate.width / 2, y: plate.height / 2 } : { x: 50, y: 50 };
+    const c = plate && plate.width > 0 ? { x: plate.left + half.x, y: plate.top + half.y } : s;
+    const power = Math.min(1, amount / 10);
+    const inward = Math.atan2(h * 0.45 - c.y, w / 2 - c.x);
+    const start = this.screenToTable(c, from);
+    // table units a pixel covers there, so it looks the same however close the camera is
+    const unit = this.screenToTable({ x: c.x + Math.cos(inward) * 60, y: c.y + Math.sin(inward) * 60 }, from).distanceTo(start) / 60;
+    const big = 2 + Math.min(4, Math.floor(amount / 3));
+    const drops: { x: number; z: number; size: number }[] = [];
+    for (let i = 0; i < 12 + Math.min(22, Math.round(amount * 2)); i++) {
+      // most of it straight ahead, thinning out to the sides
+      const a = inward + (Math.random() - Math.random()) * 1.25;
+      const dx = Math.cos(a), dy = Math.sin(a);
+      const clear = Math.min(half.x / Math.max(1e-3, Math.abs(dx)), half.y / Math.max(1e-3, Math.abs(dy)));
+      const heavy = i < big;
+      const size = heavy ? 24 + Math.random() * (14 + 18 * power) : 5 + Math.random() * Math.random() * 18;
+      const reach = clear + size * 0.6 + (heavy ? 10 + Math.random() * (50 + 90 * power) : 6 + Math.random() * (110 + 200 * power));
+      const x = c.x + dx * reach, y = c.y + dy * reach;
+      if (x < 10 || x > w - 10 || y < 10 || y > h - 10) continue;
+      const to = this.screenToTable({ x, y }, from);
+      drops.push({ x: to.x, z: to.z, size: size * unit });
+    }
+    this.blood.fling(start, drops);
   }
 
   /** A card transforms (or flips): it turns edge-on, shows its other face, and flares in its colours. */
@@ -1990,6 +2029,8 @@ export class Table {
 
   /** Where a player's badge is on screen (set by the HUD's owner); arrows at a player end there. */
   badgeAt: ((id: number) => { x: number; y: number } | null) | null = null;
+  /** The whole of a player's badge on screen, notes and all (set by the HUD's owner). */
+  plateRect: ((id: number) => DOMRect | null) | null = null;
 
   /**
    * Where an arrow aimed at a player ends: on the table under their badge, which the HUD may have slid

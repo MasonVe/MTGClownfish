@@ -39,6 +39,8 @@ const table = new Table(stage);
 const hud = new Hud();
 // arrows aimed at a player end on their badge, wherever the HUD has put it
 table.badgeAt = (id) => hud.badgeCenter(id);
+// and a player who's hit bleeds out from behind all of it
+table.plateRect = (id) => hud.plateRect(id);
 // the stack's fan sits between the badges at the top right and the prompt below
 table.stackTop = (leftPx, height, usual) => hud.stackTop(leftPx, height, usual);
 hud.onPromptSize = () => table.replaceStack();
