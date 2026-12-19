@@ -733,12 +733,15 @@ export class Table {
     this.refreshArrows();
   }
 
-  /** The free room down the right of the window (set by the HUD's owner): below the badges there, above the prompt. */
-  stackRoom: ((leftPx: number) => { top: number; bottom: number }) | null = null;
+  /** Where the stack's top card goes, as CSS pixels from the top (set by the HUD's owner: Hud.stackTop). */
+  stackTop: ((leftPx: number, height: number, usual: number) => number) | null = null;
+  /** the frame the stack's cards were last sent to, and the one wanted last frame (its top edge) */
+  private stackPlacedTop = NaN;
+  private stackWantedTop = NaN;
 
   /**
    * Where the stack's top card goes for this window, in the camera's units at its depth: against the right edge
-   * (STACK_EDGE_PX), STACK_TOP from the top, unless the badges at the top right or the prompt below would be covered.
+   * (STACK_EDGE_PX), STACK_TOP from the top, unless a badge or the prompt below would be covered.
    */
   private stackFrame(): StackFrame {
     const cam = this.stage.camera;
@@ -748,12 +751,27 @@ export class Table {
     const right = (1 - (2 * STACK_EDGE_PX) / w) * halfW;
     const cardW = ((CARD_W * STACK_FAN.scale) / (2 * halfW)) * w;
     const cardH = ((CARD_H * STACK_FAN.scale) / (2 * halfH)) * h;
-    const room = this.stackRoom?.(w - STACK_EDGE_PX - cardW);
-    // its own place (STACK_TOP) whatever the prompt is saying, moved only as far as it must to stay clear; where
-    // there isn't room for it at all, the middle of what there is
     const usual = STACK_TOP * h;
-    const topPx = !room ? usual : room.bottom - room.top < cardH ? (room.top + room.bottom - cardH) / 2 : Math.min(Math.max(usual, room.top), room.bottom - cardH);
+    const topPx = this.stackTop?.(w - STACK_EDGE_PX - cardW, cardH, usual) ?? usual;
     return { right, top: (1 - (2 * topPx) / h) * halfH };
+  }
+
+  /**
+   * Every frame, once the badges are placed: they move with the camera (and grow notes), so the stack's place can change
+   * after its cards were sent there. They move once it has come to rest, rather than chasing it.
+   */
+  followStackRoom(): void {
+    const stack = this.state?.stack;
+    if (!stack?.length || this.stackDocked) return;
+    // a spell still on its way there is placed again once it lands
+    if (stack.some((it) => !isAbilityItem(it) && it.source != null && this.flying.has(it.source))) {
+      this.stackPlacedTop = NaN;
+      return;
+    }
+    const { top } = this.stackFrame();
+    const still = Math.abs(top - this.stackWantedTop) < 0.005;
+    this.stackWantedTop = top;
+    if (still && !(Math.abs(top - this.stackPlacedTop) < 0.02)) this.replaceStack();
   }
 
   /** The whole Stack list opened or closed in the panel: the fan moves aside for it, or comes back. */
@@ -840,7 +858,9 @@ export class Table {
   /** Each ability card to its place in the fan. */
   private placeAbilityCards(duration: number): void {
     if (!this.state) return;
-    const fan = stackFanLayout(this.state.stack, this.stackDocked, this.stackFrame());
+    const frame = this.stackFrame();
+    this.stackPlacedTop = frame.top;
+    const fan = stackFanLayout(this.state.stack, this.stackDocked, frame);
     const d = duration / this.timeScale;
     for (const [id, card] of this.abilityCards) {
       const p = fan.get(id);

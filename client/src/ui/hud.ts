@@ -1437,19 +1437,37 @@ export class Hud {
   onStackList: ((open: boolean) => void) | null = null;
 
   /**
-   * The free room down the right of the window from x = leftPx (CSS pixels), for the stack's top card: below any badge
-   * that reaches there (its notes, like commander damage, included) and above the prompt at the bottom right.
+   * Where the stack's top card goes down the right of the window (its top, in CSS pixels), for a card this tall whose
+   * left edge is at leftPx: as near its usual place as keeps it above the prompt and clear of every badge that reaches
+   * there (a badge can be pushed down beside the prompt as well as sit at the top). With no gap tall enough between the
+   * badges it covers as little of them as it can, but never the prompt.
    */
-  stackRoom(leftPx: number): { top: number; bottom: number } {
+  stackTop(leftPx: number, height: number, usual: number): number {
+    const GAP = 6;
     // under the row of Settings / Sound / Concede, at least
-    let top = 64;
-    for (const plate of this.plates.values()) {
-      if (plate.classList.contains('you-panel') || plate.classList.contains('gone')) continue;
-      const r = plate.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && r.right > leftPx) top = Math.max(top, r.bottom);
-    }
+    const first = 64;
     const p = this.promptBox.getBoundingClientRect();
-    return { top, bottom: p.height > 0 ? p.top : window.innerHeight - 260 };
+    const last = p.height > 0 ? p.top - GAP : window.innerHeight - 260;
+    const badges = [...this.plates.values()]
+      .filter((plate) => !plate.classList.contains('you-panel') && !plate.classList.contains('gone'))
+      .map((plate) => plate.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0 && r.right > leftPx && r.left < window.innerWidth);
+    // the nearest spot to the usual one among those covering the least of any badge: the usual one itself, just above
+    // the prompt, or just under or over a badge
+    const lowest = Math.max(0, last - height);
+    const highest = Math.min(first, lowest);
+    let best = lowest;
+    let bestCost = Infinity;
+    for (const want of [usual, lowest, highest, ...badges.flatMap((r) => [r.bottom + GAP, r.top - GAP - height])]) {
+      const at = Math.min(Math.max(want, highest), lowest);
+      const covered = badges.reduce((sum, r) => sum + Math.max(0, Math.min(at + height, r.bottom + GAP) - Math.max(at, r.top - GAP)), 0);
+      const cost = Math.round(covered) * 10000 + Math.abs(at - usual);
+      if (cost < bestCost) {
+        best = at;
+        bestCost = cost;
+      }
+    }
+    return best;
   }
 
   /** Told when the prompt at the bottom right changes size. */

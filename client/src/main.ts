@@ -40,7 +40,7 @@ const hud = new Hud();
 // arrows aimed at a player end on their badge, wherever the HUD has put it
 table.badgeAt = (id) => hud.badgeCenter(id);
 // the stack's fan sits between the badges at the top right and the prompt below
-table.stackRoom = (leftPx) => hud.stackRoom(leftPx);
+table.stackTop = (leftPx, height, usual) => hud.stackTop(leftPx, height, usual);
 hud.onPromptSize = () => table.replaceStack();
 // tethers from a spell or ability on the Stack start at its card in the panel; hovering one shows its targets
 table.stackAt = (itemId) => hud.stackAnchor(itemId);
@@ -1186,6 +1186,7 @@ stage.onTick(() => {
   }
   hud.updatePlayers(table.shownState() ?? s, table.localId, screen, table.targetablePlayers(), table.currentDefender());
   hud.placeYou(table.localId, handTopFromBottom());
+  table.followStackRoom();
   hud.setStackFanShown(table.stackFanShown());
   // the "Playable from exile" label rides on the band's left end
   const strip = inGame ? exileStripAnchor(table.shownState() ?? s, table.localId) : null;
