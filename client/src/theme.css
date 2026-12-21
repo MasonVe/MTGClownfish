@@ -2850,3 +2850,221 @@ textarea {
 .stack-panel.min.fan-shown {
   display: none;
 }
+
+/* ---- a player's counters, on chips under their counts (hud.playerMarks): a symbol, a number to read across the
+   table, the word. Energy in amber, the colour of its {E}. A chip that changed flashes and shows what came or went ---- */
+.extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px 1px 4px;
+  border-radius: 999px;
+  background: rgba(10, 12, 18, 0.7);
+  border: 1px solid rgba(160, 170, 190, 0.35);
+  color: #dfe4ee;
+  font-family: var(--display);
+  font-variant-numeric: lining-nums;
+  line-height: 1.2;
+}
+
+.mark-icon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.mark-n {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.mark-name {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.mark-energy {
+  color: #ffd760;
+  border-color: rgba(255, 196, 60, 0.75);
+  background: linear-gradient(180deg, rgba(70, 48, 6, 0.9), rgba(30, 20, 4, 0.9));
+  box-shadow: 0 0 10px rgba(255, 190, 40, 0.3);
+}
+
+.mark-energy .mark-icon svg {
+  fill: #ffcf3a;
+  stroke: #fff1b8;
+  stroke-width: 1.2;
+}
+
+.mark-poison {
+  color: #b6f28a;
+  border-color: rgba(120, 220, 90, 0.6);
+}
+
+.mark-experience { color: #f3e2a6; }
+.mark-rad { color: #d4ff6a; }
+.mark-ticket { color: #ffc2e0; }
+
+.mark.changed {
+  animation: mark-flash 0.9s ease-out;
+}
+
+@keyframes mark-flash {
+  0% { transform: scale(1.35); filter: brightness(1.8); }
+  100% { transform: scale(1); filter: none; }
+}
+
+.mark-delta {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  font-size: 13px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px #000, 0 0 6px #000;
+  pointer-events: none;
+  opacity: 0;
+  animation: mark-delta 1.6s ease-out;
+}
+
+.mark-delta.up { color: #fff1a0; }
+.mark-delta.down { color: #ff9b86; }
+
+@keyframes mark-delta {
+  0% { opacity: 1; transform: translateY(0); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-16px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark.changed,
+  .mark-delta {
+    animation: none;
+  }
+}
+
+/* ---- commander damage taken: a card shown only while the pointer is on the badge (hud.commanderDamageCard). Under
+   an opponent's badge; above your own panel, with what rides there ---- */
+.cmd-damage {
+  display: none;
+  min-width: 230px;
+  max-width: 300px;
+  padding: 8px 10px 9px;
+  background: var(--panel-fill);
+  border: 1.5px solid var(--seat, var(--gilt));
+  border-radius: 10px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7);
+  font-family: var(--display);
+  font-variant-numeric: lining-nums;
+  color: #eef1f6;
+  pointer-events: none;
+  cursor: default;
+}
+
+.plate.badge > .cmd-damage {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+}
+
+.plate.has-cmd-damage:hover {
+  z-index: 40;
+}
+
+.plate.has-cmd-damage:hover .cmd-damage {
+  display: block;
+}
+
+.cmd-damage-head {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--seat-hi, var(--gilt-hi));
+}
+
+.cmd-damage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cmd-damage-row + .cmd-damage-row {
+  margin-top: 6px;
+}
+
+.cmd-damage-art {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #1a1d26 center / cover no-repeat;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.cmd-damage-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cmd-damage-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cmd-damage-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.cmd-damage-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #d6b25e, #ec4a32);
+}
+
+.cmd-damage-n {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.cmd-damage-of {
+  align-self: flex-end;
+  margin-left: -6px;
+  padding-bottom: 2px;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.cmd-damage-row.danger .cmd-damage-n {
+  color: #ff8a70;
+}
+
+/* the pawprint ({P}, Season of Loss and the rest) is a bare black glyph: light, to read on dark panels */
+img.sym[alt='{P}'] {
+  filter: invert(1) sepia(0.35) brightness(1.05);
+}

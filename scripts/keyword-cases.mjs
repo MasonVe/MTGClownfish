@@ -993,4 +993,48 @@ export default function cases(h) {
     console.log(`      ${tokens} tokens, ${((Date.now() - t0) / 1000).toFixed(1)}s`);
     eq(tokens, 500, 'AI tokens after Second Harvest');
   });
+  test('pawprints: Season of Loss asks its modes in one dialog, with each one\'s {P} and the five to spend', async () => {
+    // Sacrifice twice ({P} each) and Lose life ({P}{P}{P}): all five
+    const asked = [];
+    answer((req) => req.kind === 'modes', (req) => {
+      asked.push(req);
+      const at = (re) => (req.options ?? []).findIndex((o) => re.test(o.label ?? o));
+      return [at(/sacrifices/i), at(/sacrifices/i), at(/loses X life/i)];
+    });
+    await setup({ human: `Grizzly Bears;${L(5, 'Swamp')}`, ai: 'Grizzly Bears;Grizzly Bears', hand: 'Season of Loss', grave: 'Grizzly Bears;Grizzly Bears' });
+    await cast('Season of Loss');
+    eq(asked.length, 1, 'mode dialogs');
+    eq(JSON.stringify(asked[0].costs), '[1,2,3]', 'each mode\'s {P}');
+    eq(asked[0].budget, 5, '{P} to spend');
+    expect(/^\{P\} /.test(asked[0].options[0].label), `the cost leads the mode: ${asked[0].options[0].label}`);
+    // both sacrifices and the drain happened: each side lost both Bears, the AI 2 + 2 + ... life to 4 creature cards
+    eq(field(aiP()).filter((c) => c.name === 'Grizzly Bears').length, 0, 'AI Bears left');
+    eq(lifeAI(), 20 - 3, 'AI life (three creature cards in your graveyard)');
+  });
+  test('stack text: Sorin, Ravenous Neonate\'s −1 shows the life gained this turn it will deal', async () => {
+    await setup({ human: `Sorin of House Markov|Transformed|Counters:LOYALTY=3;${L(3, 'Plains')}`, hand: 'Revitalize' });
+    await cast('Revitalize');
+    const sorin = on('Sorin, Ravenous Neonate');
+    answer((req) => /ability/i.test(req.message ?? '') && (req.options ?? []).some((o) => /life you gained/i.test(o.label ?? '')),
+      (req) => [req.options.findIndex((o) => /life you gained/i.test(o.label ?? ''))]);
+    // (Revitalize's 3, and 1 from Sorin's extort, paid when it was cast)
+    const gained = meP().life - 20;
+    const prompts = [];
+    await play(sorin.id, { targets: [AI()], onPrompt: (p) => { if (p.input === 'InputSelectTargets') prompts.push(p.message); } });
+    const text = S().stack.map((x) => x.text).join(' | ');
+    console.log(`      gained ${gained}; prompt: ${JSON.stringify(prompts[0])}; stack: ${text}`);
+    expect(prompts.some((m) => m.includes(`life you gained this turn\u00a0(${gained})`)), 'the target prompt has the life gained in brackets');
+    expect(text.includes(`deals ${gained} damage`), 'the stack says how much it deals');
+    expect(requests().some((r) => /Choose an ability/.test(r.text) && r.text.includes(`this turn\u00a0(${gained})`)), 'the ability list has it in brackets');
+  });
+  test('The Ozolith: moving its counters onto Super Shredder at the beginning of combat leaves Shredder alive and bigger', async () => {
+    await setup({ human: 'The Ozolith|Counters:P1P1=5;Super Shredder|Counters:P1P1=2' });
+    const before = on('Super Shredder');
+    await passUntil(() => P().input === 'InputAttack' || ['COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS', 'MAIN2'].includes(S().phase), 40);
+    await settle(800);
+    const after = on('Super Shredder');
+    console.log(`      Shredder ${before?.power}/${before?.toughness} -> ${after ? after.power + '/' + after.toughness : 'gone'}; graveyard: ${grave().map((c) => c.name).join(', ')}; Ozolith counters ${JSON.stringify(on('The Ozolith')?.counters)}`);
+    expect(after, 'Super Shredder is still on the battlefield');
+    eq(counter(after, 'P1P1'), 7, '+1/+1 counters on Shredder');
+  });
 }

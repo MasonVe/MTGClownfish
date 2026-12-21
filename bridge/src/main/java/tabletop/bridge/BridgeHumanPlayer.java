@@ -1102,19 +1102,45 @@ final class BridgeHumanPlayer extends LobbyPlayerHuman {
             return super.confirmAction(sa, mode, message, options, cardToShow, params);
         }
 
-        /** Modes, chosen together in one dialog. (Pawprint modes have costs that add up: Forge's own prompts.) */
+        /**
+         * Modes, chosen together in one dialog. Pawprint modes (Season of Loss) each cost their {P} out of the spell's
+         * budget: the dialog is sent each mode's cost and the budget, and keeps the total within it. (Forge's own
+         * prompts asked one mode at a time, without the costs or what was left, so a click meant to add a second
+         * mode replaced the first.)
+         */
         @Override
         public List<forge.game.spellability.AbilitySub> chooseModeForAbility(final SpellAbility sa, final List<forge.game.spellability.AbilitySub> possible, final int min, final int num, final boolean allowRepeat) {
             final SocketGuiGame gui = socketGui();
-            if (gui == null || sa.hasParam("Pawprint") || possible.isEmpty() || num < 1 || (!allowRepeat && min == num && num == possible.size())) {
+            if (gui == null || possible.isEmpty() || num < 1 || (!allowRepeat && min == num && num == possible.size())) {
                 return super.chooseModeForAbility(sa, possible, min, num, allowRepeat);
             }
             final List<String> texts = new ArrayList<>();
             possible.forEach(m -> texts.add(m.toUnsuppressedString()));
+            int[] costs = null;
+            int budget = 0;
+            if (sa.hasParam("Pawprint")) {
+                costs = new int[possible.size()];
+                for (int i = 0; i < costs.length; i++) {
+                    final forge.game.spellability.AbilitySub m = possible.get(i);
+                    costs[i] = Math.max(1, forge.game.ability.AbilityUtils.calculateAmount(m.getHostCard(), m.getParamOrDefault("Pawprint", "1"), m));
+                    texts.set(i, "{P}".repeat(costs[i]) + " \u2014 " + texts.get(i));
+                }
+                budget = forge.game.ability.AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("Pawprint"), sa);
+            }
             final int most = allowRepeat ? num : Math.min(num, possible.size());
             final int least = Math.min(min, most);
             final List<Integer> picked = new ArrayList<>(gui.modes(sa.getHostCard() == null ? null : sa.getHostCard().getView(),
-                    sa.getHostCard() == null ? "Choose modes" : sa.getHostCard().getTranslatedName(), texts, least, most, allowRepeat));
+                    sa.getHostCard() == null ? "Choose modes" : sa.getHostCard().getTranslatedName(), texts, least, most, allowRepeat, costs, budget));
+            if (costs != null) {
+                // what the dialog sent back, kept within the budget
+                int spent = 0;
+                final List<Integer> kept = new ArrayList<>();
+                for (final int i : picked) {
+                    if (spent + costs[i] <= budget) { kept.add(i); spent += costs[i]; }
+                }
+                picked.clear();
+                picked.addAll(kept);
+            }
             for (int i = 0; picked.size() < least; i = (i + 1) % possible.size()) {
                 if (allowRepeat || !picked.contains(i)) {
                     picked.add(i);

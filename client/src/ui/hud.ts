@@ -1787,18 +1787,7 @@ export class Hud {
           counts.replaceChildren(hand, grave, library, ...mana);
         }
       }
-      const extras: string[] = [];
-      if (p.poison > 0) extras.push(`☠ ${p.poison}`);
-      if (p.commanderDamage) {
-        for (const [cid, dmg] of Object.entries(p.commanderDamage)) {
-          const name = state.cards[cid]?.name ?? 'Commander';
-          extras.push(`⚔ ${dmg} from ${name}`);
-        }
-      }
-      // (this runs every frame: the page is touched only where something changed, or it's laid out again each time)
-      const extrasEl = plate.querySelector('.extras')!;
-      const extrasText = extras.join(' · ');
-      if (extrasEl.textContent !== extrasText) extrasEl.textContent = extrasText;
+      this.playerMarks(plate, p, state);
       this.crownAndTorch(plate, p);
       const mana = plate.querySelector<HTMLDivElement>('.mana')!;
       const pool = Object.entries(p.mana);
@@ -1813,6 +1802,79 @@ export class Hud {
       const plate = this.plates.get(p.id);
       if (plate) this.commanderArt(plate, p.id, p.commanders);
     }
+  }
+
+  /**
+   * What a player has beyond life and cards, on chips under their counts: energy (amber, the {E} it's spent as),
+   * poison, experience, rad and tickets, each a symbol, a number big enough to read across the table and its name. A
+   * chip that changes flashes and shows what came or went. Commander damage taken isn't here (it made badges as long
+   * as the commanders' names): it's on a card that shows while the pointer is on the badge (commanderDamageCard).
+   * Runs every frame: the page is touched only where something changed.
+   */
+  private playerMarks(plate: HTMLDivElement, p: PlayerState, state: GameState): void {
+    const extrasEl = plate.querySelector<HTMLElement>('.extras')!;
+    const c = p.counters ?? {};
+    const marks = PLAYER_MARKS.map((m) => ({ ...m, n: m.key === 'Poison' ? Math.max(p.poison ?? 0, c.Poison ?? 0) : c[m.key] ?? 0 })).filter((m) => m.n > 0);
+    const key = marks.map((m) => `${m.key}${m.n}`).join(',');
+    if ((extrasEl.dataset.v ?? '') !== key) {
+      const before = new Map((extrasEl.dataset.v ?? '').split(',').filter(Boolean).map((s) => [s.replace(/\d+$/, ''), Number(s.match(/\d+$/)?.[0] ?? 0)]));
+      const first = extrasEl.dataset.v == null;
+      extrasEl.dataset.v = key;
+      extrasEl.replaceChildren(...marks.map((m) => {
+        const chip = h('span', `mark mark-${m.key.toLowerCase()}`);
+        chip.title = m.title(m.n, p.name === 'You' ? 'You have' : `${p.name} has`);
+        const icon = h('span', 'mark-icon');
+        icon.innerHTML = m.icon;
+        chip.append(icon, h('span', 'mark-n', String(m.n)), h('span', 'mark-name', m.n === 1 ? m.one : m.many));
+        const was = before.get(m.key) ?? 0;
+        if (!first && was !== m.n) {
+          // what came or went, rising off the chip
+          chip.classList.add('changed');
+          const d = m.n - was;
+          chip.append(h('span', `mark-delta ${d > 0 ? 'up' : 'down'}`, d > 0 ? `+${d}` : String(d)));
+        }
+        return chip;
+      }));
+    }
+    this.commanderDamageCard(plate, p, state);
+  }
+
+  /** Commander damage a player has taken, on a card shown only while the pointer is on their badge: each commander's art, name and a bar to 21. */
+  private commanderDamageCard(plate: HTMLDivElement, p: PlayerState, state: GameState): void {
+    const rows = Object.entries(p.commanderDamage ?? {}).filter(([, d]) => d > 0)
+      .map(([cid, dmg]) => ({ cid, dmg, card: state.cards[cid] ?? [...this.commanders.values()].map((m) => m.get(Number(cid))).find(Boolean) }))
+      .sort((a, b) => b.dmg - a.dmg);
+    const key = rows.map((r) => `${r.cid}:${r.dmg}`).join(',');
+    let box = plate.querySelector<HTMLElement>('.cmd-damage');
+    if ((box?.dataset.v ?? '') === key) return;
+    if (!rows.length) {
+      box?.remove();
+      plate.classList.remove('has-cmd-damage');
+      return;
+    }
+    if (!box) {
+      box = h('div', 'cmd-damage');
+      // your own panel keeps it with what rides above it; an opponent's hangs it under the badge
+      (plate.classList.contains('you-panel') ? plate.querySelector('.plate-info') ?? plate : plate).append(box);
+    }
+    box.dataset.v = key;
+    plate.classList.add('has-cmd-damage');
+    const whose = p.name === 'You' ? 'You have' : `${p.name} has`;
+    box.replaceChildren(h('div', 'cmd-damage-head', 'Commander damage taken'), ...rows.map((r) => {
+      const row = h('div', `cmd-damage-row${r.dmg >= 15 ? ' danger' : ''}`);
+      const art = h('span', 'cmd-damage-art');
+      if (r.card) void cardArtUrl(r.card).then((url) => { if (url) art.style.backgroundImage = `url("${url}")`; });
+      const name = r.card?.name ?? 'A commander';
+      const bar = h('span', 'cmd-damage-bar');
+      const fill = h('span', 'cmd-damage-fill');
+      fill.style.width = `${Math.min(100, (r.dmg / 21) * 100)}%`;
+      bar.append(fill);
+      const text = h('span', 'cmd-damage-text');
+      text.append(h('span', 'cmd-damage-name', name), bar);
+      row.append(art, text, h('span', 'cmd-damage-n', `${r.dmg}`), h('span', 'cmd-damage-of', '/21'));
+      row.title = `${whose} taken ${r.dmg} combat damage from ${name}; 21 from one commander loses the game`;
+      return row;
+    }));
   }
 
   /**
@@ -2738,7 +2800,13 @@ export class Hud {
     const max = req.max ?? 1;
     const counts = options.map(() => 0);
     const total = () => counts.reduce((a, b) => a + b, 0);
-    const sub = h('div', 'modal-sub', min === max ? `Choose ${min}` : min === 0 ? `Choose up to ${max}` : `Choose ${min} to ${max}`);
+    // pawprints: each mode costs its {P} out of the budget, and only what still fits can be taken
+    const costs = req.costs?.length === options.length ? req.costs : null;
+    const budget = req.budget ?? 0;
+    const spent = () => (costs ? counts.reduce((a, n, i) => a + n * costs[i], 0) : 0);
+    const fits = (i: number) => !costs || spent() + costs[i] <= budget;
+    const paws = (n: number) => '{P}'.repeat(Math.max(0, n));
+    const sub = h('div', 'modal-sub', costs ? '' : min === max ? `Choose ${min}` : min === 0 ? `Choose up to ${max}` : `Choose ${min} to ${max}`);
     panel.append(sub);
     const body = h('div', 'modes');
     const host = (req.card != null ? state?.cards[req.card] : undefined);
@@ -2752,9 +2820,10 @@ export class Hud {
       b.append(h('span', 'order-badge'));
       b.onclick = () => {
         if (req.repeat) {
-          if (total() < max) counts[i]++;
+          if (total() < max && fits(i)) counts[i]++;
         } else if (counts[i]) counts[i] = 0;
         else {
+          if (!fits(i)) return;
           if (total() >= max) {
             // one to choose: the new pick replaces the old
             if (max !== 1) return;
@@ -2782,11 +2851,19 @@ export class Hud {
         b.classList.toggle('picked', counts[i] > 0);
         b.setAttribute('aria-pressed', String(counts[i] > 0));
         b.querySelector('.order-badge')!.textContent = req.repeat && counts[i] > 0 ? `×${counts[i]}` : '';
-        b.classList.toggle('spent', counts[i] === 0 && total() >= max && max > 1);
+        const full = (total() >= max && max > 1) || !fits(i);
+        b.classList.toggle('spent', counts[i] === 0 && full);
+        b.disabled = counts[i] === 0 && !fits(i);
       });
       const n = total();
       confirm.disabled = n < min || n > max;
-      confirm.textContent = max > 1 ? `Confirm (${n}/${max})` : 'Confirm';
+      if (costs) {
+        // "{P}{P}{P} of {P}{P}{P}{P}{P}": spent paws lit, the rest left
+        const left = budget - spent();
+        setText(sub, left === budget ? `Choose up to ${paws(budget)} worth of modes` : left > 0 ? `${paws(left)} left` : 'All your {P} are spent');
+        confirm.textContent = `Confirm (${spent()}/${budget} {P})`;
+        setText(confirm, confirm.textContent);
+      } else confirm.textContent = max > 1 ? `Confirm (${n}/${max})` : 'Confirm';
     };
     body.append(list);
     const row = h('div', 'modal-buttons');
@@ -3231,6 +3308,35 @@ const STAT_ICONS: Record<string, string> = {
   library: '<rect x="5" y="4" width="13" height="16" rx="1.5" /><path d="M8 4v16" />',
   mana: '<path d="M12 3 19 12 12 21 5 12z" /><path d="M12 7 15.5 12 12 17 8.5 12z" />',
 };
+
+/** A player's counters shown on their badge (hud.playerMarks), in this order: Forge's counter name, a line icon, the word. */
+const PLAYER_MARKS: { key: string; icon: string; one: string; many: string; title: (n: number, who: string) => string }[] = [
+  {
+    key: 'Energy', one: 'energy', many: 'energy',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13.5h6L9.5 22 19 9.5h-6.2z" /></svg>',
+    title: (n, who) => `${who} ${n} energy ({E}) to pay energy costs with`,
+  },
+  {
+    key: 'Poison', one: 'poison', many: 'poison',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3z" /><circle cx="9.3" cy="11" r="1.6" /><circle cx="14.7" cy="11" r="1.6" /><path d="M10 19v2M14 19v2" /></svg>',
+    title: (n, who) => `${who} ${n} poison counter${n === 1 ? '' : 's'}; ten loses the game`,
+  },
+  {
+    key: 'Experience', one: 'experience', many: 'experience',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" /></svg>',
+    title: (n, who) => `${who} ${n} experience counter${n === 1 ? '' : 's'}`,
+  },
+  {
+    key: 'Rad', one: 'rad', many: 'rad',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2" /><path d="M12 10 8.5 4a9 9 0 0 1 7 0zM13.8 13l6.9 0a9 9 0 0 1-3.5 6zM10.2 13l-3.4 6a9 9 0 0 1-3.5-6z" /></svg>',
+    title: (n, who) => `${who} ${n} rad counter${n === 1 ? '' : 's'}: at their precombat main phase they mill that many and lose 1 life and a rad for each nonland`,
+  },
+  {
+    key: 'Ticket', one: 'ticket', many: 'tickets',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z" /><path d="M14 7v10" /></svg>',
+    title: (n, who) => `${who} ${n} ticket${n === 1 ? '' : 's'}`,
+  },
+];
 
 /** One count on a badge: icon + number, with a tooltip. */
 function stat(kind: string, n: number, title: string): HTMLElement {

@@ -471,24 +471,38 @@ export class CardFx {
 
   /**
    * A black destroy: two daggers thrown from `from` (what cast it) into the card, the second a beat after the first, each
-   * flying point-first in a shallow arc and sinking into the face at an angle; the card jolts at each. They stay in it
-   * (it dies with them in); returns a function that clears them.
+   * tumbling in an arc and coming round point-first to stab into the face: it stands out of the card, leaning back toward
+   * the thrower, a third of its blade buried (under the card and the floor, which hide it). The card jolts at each. They
+   * stay in it (it dies with them in); returns a function that clears them.
    */
   async daggers(card: FxCard, from: THREE.Vector3): Promise<() => void> {
     await loadFxModels();
     const root = card.root;
     const thrown: THREE.Object3D[] = [];
     if (!templates?.get('Dagger')) return () => {};
-    const one = async (delay: number, local: THREE.Vector3, lean: number) => {
+    /** `at`: where on the face it goes in (card units, x across, y up the card); `steep`: its angle off the face */
+    const one = async (delay: number, at: THREE.Vector2, lean: number, steep: number) => {
       await wait(this.ts(delay));
       const t = loadedDagger(this.steelEnv());
       if (!t) return;
       this.host.scene.add(t);
       root.updateWorldMatrix(true, false);
-      const hit = local.clone().applyMatrix4(root.matrixWorld);
+      // where the blade enters the face, and the face's outward normal, in the world
+      const hit = new THREE.Vector3(at.x, at.y, 0.01).applyMatrix4(root.matrixWorld);
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(root.matrixWorld);
+      // the way it travels, across the face: from the thrower toward the card (straight down: any way will do)
+      const across = hit.clone().sub(from).projectOnPlane(normal);
+      if (across.lengthSq() < 1e-4) across.set(at.x, 0, -1).projectOnPlane(normal);
+      across.normalize();
+      // the stab: along `across`, dipping `steep` into the face (the point is the model's +y)
+      const dir = across.clone().multiplyScalar(Math.cos(steep)).addScaledVector(normal, -Math.sin(steep)).normalize();
+      // the guard stops short of the face by all but the buried part of the blade (blade: 0.05 to 1.1 model units)
+      const land = hit.clone().addScaledVector(dir, -(1.1 - 0.05 - BURIED) * DAGGER_SCALE);
       const start = from.clone();
-      const ctrl = start.clone().lerp(hit, 0.5).add(new THREE.Vector3(0, 3.5, 0));
-      const curve = new THREE.QuadraticBezierCurve3(start, ctrl, hit);
+      // up and over, then down the line of the stab for its last stretch, so it arrives point-first along it
+      const c1 = start.clone().lerp(land, 0.35).addScaledVector(normal, 3.5);
+      const c2 = land.clone().addScaledVector(dir, -4.5);
+      const curve = new THREE.CubicBezierCurve3(start, c1, c2, land);
       const st = { t: 0 };
       // it appears at the source first, a glint and a breath, so the eye finds it before it flies
       t.position.copy(start);
@@ -511,14 +525,26 @@ export class CardFx {
           this.host.trail(p, 'B', 0.55);
         },
       });
-      // sunk into the face: keep it with the card (re-parented, in place), the point buried
+      // the last of the tumble put right: exactly along the stab
+      t.position.copy(land);
+      t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      // sunk into the face: keep it with the card (re-parented, in place), the point buried, quivering as it bites
       root.attach(t);
+      const rest = t.quaternion.clone();
+      const wobble = { a: 1 };
+      const axis = new THREE.Vector3().crossVectors(dir, normal).normalize().transformDirection(root.matrixWorld.clone().invert());
+      gsap.to(wobble, {
+        a: 0, duration: this.ts(0.5), ease: 'power2.out',
+        onUpdate: () => {
+          t.quaternion.copy(rest).premultiply(new THREE.Quaternion().setFromAxisAngle(axis, Math.sin((1 - wobble.a) * 38) * 0.07 * wobble.a));
+        },
+      });
       this.host.sound.hit(4, false, this.host.pan(hit));
       this.host.burst(hit, 'B', 0.5);
       gsap.fromTo(card.body.rotation, { z: lean * 0.08 }, { z: 0, duration: this.ts(0.25), ease: 'elastic.out(1, 0.4)' });
       thrown.push(t);
     };
-    await Promise.all([one(0, new THREE.Vector3(-0.45, 0.5, 0.45), -1), one(0.35, new THREE.Vector3(0.5, -0.35, 0.45), 1)]);
+    await Promise.all([one(0, new THREE.Vector2(-0.45, 0.55), -1, 1.05), one(0.35, new THREE.Vector2(0.5, -0.4), 1, 1.2)]);
     // both in: a beat before it dies, so they're seen sunk in it
     await wait(this.ts(0.45));
     return () => {
@@ -683,6 +709,8 @@ export class WarpSwirl {
 
 /** The thrown daggers' size: the model is a little over a unit long, guard to point, so about 3.5 here, a card's height. */
 const DAGGER_SCALE = 3.2;
+/** how much of the blade (model units, of its 1.05) is buried in the card when it's stabbed in */
+const BURIED = 0.35;
 
 /** A dagger, with its materials, ready to throw (the GLB's steel given an environment to shine in). */
 function loadedDagger(env: THREE.Texture): THREE.Object3D | null {

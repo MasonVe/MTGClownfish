@@ -297,6 +297,9 @@ export interface RequestMsg {
   canRemember?: boolean;
   /** modes: the same one may be chosen more than once */
   repeat?: boolean;
+  /** modes: what each mode spends of `budget` (pawprints, {P}); absent when each counts one towards max */
+  costs?: number[];
+  budget?: number;
   /** number: backing out (null) is allowed */
   cancel?: boolean;
   /** the card it's about, when it may not be on the table */

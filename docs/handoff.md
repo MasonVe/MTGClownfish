@@ -100,6 +100,24 @@ stand-in face):
 - The ⌘/Ctrl radial menu is turned off (the user asked for it gone; `ui/radial.ts` is kept, the mana wheel uses its
   look) and the `keepAbove` landing fix is in.
 
+## Work done on 2026-12-21
+
+- **Pawprint modes** (Season of Loss): asked in the one modes dialog (`BridgeHumanPlayer.chooseModeForAbility` sends
+  `costs` and `budget`; `Hud.buildModes` spends them and greys what no longer fits). Forge's own one-at-a-time prompts
+  were right but showed no costs or what was left, and a second click replaced the first pick.
+- **Counted amounts in brackets** (`bridge/Amounts.java`): "equal to the amount of life you gained this turn (5)" in the
+  target prompt, the ability list and the Stack; Stack items that count something are re-worded each update (Forge
+  words them once). Joined with a non-breaking space, since `tidyMessage` strips " (12)" card ids. The value is the
+  count as things stand (Season of Loss's X shows the graveyard before its own sacrifices).
+- **Badges:** player counters (energy, poison, experience, rad, tickets) are chips under the counts
+  (`Hud.playerMarks`, flash and +/− on change); commander damage left the badge for a card shown on hover
+  (`Hud.commanderDamageCard`).
+- **Daggers** (`cardFx.daggers`) stab in steeply, a third of the blade buried, leaning back toward the thrower.
+- **Blood in the shoals** (`blood.ts`, `uWater`): clouds that spread, curl, drift on `CURRENT` and thin away (9 s).
+  GLSL gotcha met here: `long` is a reserved word.
+- **The Ozolith → Super Shredder** report could not be reproduced (engine case and the real client both fine; no log of
+  that game). Keyword suite: 145 cases.
+
 ## What it is
 
 A desktop Magic: The Gathering table. A 3D, Arena-style client (Three.js) plays against Forge's rules engine and

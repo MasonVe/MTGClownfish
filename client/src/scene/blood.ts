@@ -4,7 +4,8 @@ import type { Stage } from './stage';
 
 /**
  * Blood flung off a player who's been hit: drops arc out from behind their badge and spatter on the table, where each
- * leaves a wet splat that dries and shrinks away.
+ * leaves a wet splat that dries and shrinks away. In the shoals the table is water: what lands there is a dark cloud
+ * that keeps spreading, curls into wisps and drifts off on the current, thinning until it's gone.
  *
  * All of it is worked out on the GPU from what each drop was thrown with (a place, a velocity, a moment): two instanced
  * quads, drops and splats, nothing to update from here while they play, and nothing drawn when there's none about.
@@ -18,6 +19,9 @@ const GRAVITY = 22;
 const START_Y = 0.6;
 /** seconds a splat stays */
 const LIFE = 7.5;
+/** in water, seconds a cloud of it takes to thin away, and the current that carries it (units a second, x and z) */
+const WATER_LIFE = 9;
+const CURRENT = new THREE.Vector2(0.16, 0.07);
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const r = (a: number, b: number) => a + Math.random() * (b - a);
@@ -47,6 +51,8 @@ function instanced(names: string[]): { geo: THREE.InstancedBufferGeometry; data:
 
 export class Blood {
   private readonly clock = { value: 0 };
+  /** 1 in the shoals, where the blood lands in water (set as it's flung, so a change of table leaves what's there) */
+  private readonly water = { value: 0 };
   private readonly drops = instanced(['aFrom', 'aVel']);
   private readonly splats = instanced(['aPlace', 'aWhen']);
   private readonly meshes: THREE.Mesh[];
@@ -56,7 +62,7 @@ export class Blood {
   private movingUntil = 0;
   private liveUntil = 0;
 
-  constructor(stage: Stage) {
+  constructor(private readonly stage: Stage) {
     const drop = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -101,27 +107,62 @@ export class Blood {
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -2,
-      uniforms: { uTime: this.clock },
+      uniforms: { uTime: this.clock, uWater: this.water, uCurrent: { value: CURRENT } },
       vertexShader: /* glsl */ `
         attribute vec4 aPlace; // x, z, which way it was flying, size
         attribute vec4 aWhen;  // when it lands, how long it stays, seed, how drawn out
         uniform float uTime;
-        varying vec2 vP; varying float vAge; varying float vSeed; varying float vLong;
+        uniform float uWater;
+        uniform vec2 uCurrent;
+        varying vec2 vP; varying float vAge; varying float vSeed; varying float vLong; varying float vT;
         void main() {
           float t = uTime - aWhen.x;
-          vAge = t / aWhen.y; vSeed = aWhen.z; vLong = aWhen.w;
-          if (t < 0.0 || vAge >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          vAge = t / aWhen.y; vSeed = aWhen.z; vLong = aWhen.w; vT = t;
+          // (a place never thrown to has no life: it stays put off the table)
+          if (t < 0.0 || aWhen.y <= 0.0 || vAge >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           vP = position.xy;
-          // slaps down and spreads at once
+          // slaps down and spreads at once; in water it goes on spreading as it thins, rounding out as it goes
           float s = aPlace.w * mix(0.35, 1.0, 1.0 - exp(-t * 16.0));
-          vec2 q = vec2(position.x * s, position.y * s * vLong);
+          s *= 1.0 + uWater * 1.6 * (1.0 - exp(-t * 0.28));
+          float stretch = mix(vLong, 1.0, uWater * smoothstep(0.0, 4.0, t));
+          vec2 q = vec2(position.x * s, position.y * s * stretch);
           float c = cos(aPlace.z), n = sin(aPlace.z);
           vec2 xz = vec2(-c * q.x + n * q.y, n * q.x + c * q.y); // (x turned over, so the quad faces up)
-          gl_Position = projectionMatrix * viewMatrix * vec4(aPlace.x + xz.x, 0.02, aPlace.y + xz.y, 1.0);
+          // and in water the current takes it, each cloud wandering a little its own way
+          vec2 drift = uWater * (uCurrent * t + 0.22 * vec2(sin(t * 0.45 + vSeed), cos(t * 0.38 + vSeed * 1.3)) * smoothstep(0.0, 3.0, t));
+          gl_Position = projectionMatrix * viewMatrix * vec4(aPlace.x + xz.x + drift.x, 0.02, aPlace.y + xz.y + drift.y, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vP; varying float vAge; varying float vSeed; varying float vLong;
+        uniform float uWater;
+        varying vec2 vP; varying float vAge; varying float vSeed; varying float vLong; varying float vT;
         ${NOISE}
+        /**
+         * In water: a cloud. Dense and dark where it went in, unfurling into curling wisps (noise warping noise, the
+         * warp turning slowly), paling as it thins, and fading out from its edges until nothing is left.
+         */
+        vec4 cloud() {
+          float t = vT;
+          vec2 p = vP;
+          vec2 w = vec2(noise(p * 2.1 + vSeed + t * 0.22), noise(p * 2.1 - vSeed + 7.3 - t * 0.18)) - 0.5;
+          vec2 q = p + w * (0.25 + 0.55 * smoothstep(0.0, 0.6, vAge));
+          vec2 w2 = vec2(noise(q * 4.3 + vSeed * 1.9 - t * 0.3), noise(q * 4.3 + 3.7 + t * 0.26)) - 0.5;
+          q += w2 * 0.18;
+          float r = length(q);
+          float grain = noise(q * 3.2 + vSeed * 1.7) * 0.6 + noise(q * 7.1 - vSeed) * 0.4;
+          // the body, which loosens and pales as it spreads
+          float body = 1.0 - smoothstep(0.12, 0.82, r + (grain - 0.5) * mix(0.3, 0.75, vAge));
+          // wisps: thin bands where the warped noise crosses a level, out past the body
+          float band = abs(noise(q * 3.4 + vSeed * 0.7 + t * 0.12) - 0.5);
+          float wisp = (1.0 - smoothstep(0.02, 0.09, band)) * (1.0 - smoothstep(0.35, 0.98, r)) * smoothstep(0.05, 0.3, vAge);
+          float dens = max(body * body, wisp * 0.55);
+          // fresh: thick near where it went in; thinning all the while, faster at its edges
+          float thin = pow(1.0 - vAge, 1.3) * mix(1.0, 0.6, smoothstep(0.0, 0.5, vAge));
+          float a = min(1.0, dens * thin * 1.15) * smoothstep(0.0, 0.05, t + 0.02);
+          if (a <= 0.004) discard;
+          vec3 deep = vec3(0.24, 0.006, 0.012), pale = vec3(0.5, 0.07, 0.07);
+          vec3 col = mix(deep, pale, clamp(vAge * 1.3 + (1.0 - body) * 0.4, 0.0, 1.0));
+          return vec4(col, a);
+        }
         // how thick it lies at p: the pool, lobed round its edge, runs out of it, and flecks thrown ahead of it
         float thick(vec2 p) {
           float a = atan(p.y, p.x), d = length(p);
@@ -147,6 +188,12 @@ export class Blood {
           return h;
         }
         void main() {
+          if (uWater > 0.5) {
+            gl_FragColor = cloud();
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            return;
+          }
           // it dries inward from the edge at the end, rather than just fading
           float dry = smoothstep(0.55, 1.0, vAge);
           float h = thick(vP) - dry * 0.3;
@@ -183,6 +230,9 @@ export class Blood {
   fling(from: THREE.Vector3, at: { x: number; z: number; size: number }[]): void {
     if (settings.particles === 'off' || !at.length) return;
     const now = this.clock.value;
+    const water = this.stage.environment() === 'shoals';
+    this.water.value = water ? 1 : 0;
+    const life = water ? WATER_LIFE : LIFE;
     const { aFrom, aVel } = this.drops.data;
     const { aPlace, aWhen } = this.splats.data;
     at.forEach((to, k) => {
@@ -200,9 +250,10 @@ export class Blood {
         aVel.setXYZW(i, dx / t, (GRAVITY / 2) * t - START_Y / t, dz / t, now + wait);
       }
       aPlace.setXYZW(i, to.x, to.z, Math.atan2(dx, dz), to.size);
-      aWhen.setXYZW(i, now + wait + t, LIFE * r(0.8, 1), r(0, 90), r(1.05, 1.5));
-      this.movingUntil = Math.max(this.movingUntil, now + wait + t + 0.25);
-      this.liveUntil = Math.max(this.liveUntil, now + wait + t + LIFE);
+      aWhen.setXYZW(i, now + wait + t, life * r(0.8, 1), r(0, 90), r(1.05, 1.5));
+      // (a cloud in water moves for as long as it's there)
+      this.movingUntil = Math.max(this.movingUntil, now + wait + t + (water ? life : 0.25));
+      this.liveUntil = Math.max(this.liveUntil, now + wait + t + life);
     });
     for (const a of [aFrom, aVel, aPlace, aWhen]) a.needsUpdate = true;
     for (const m of this.meshes) m.visible = true;

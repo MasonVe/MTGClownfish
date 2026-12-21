@@ -248,6 +248,10 @@ public class SocketGuiGame extends AbstractGuiGame {
             if (asking != null && pch.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputConfirm) promptOut.addProperty("triggerKey", asking);
             if (pch.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputSelectTargets t) {
                 final forge.game.spellability.SpellAbility sa = targeting(t);
+                // "deals damage equal to the amount of life you gained this turn (5) to any target": what it counts, now
+                if (sa != null && promptOut.has("message") && promptOut.get("message").isJsonPrimitive()) {
+                    promptOut.addProperty("message", Amounts.annotate(promptOut.get("message").getAsString(), sa));
+                }
                 if (harmful(sa)) promptOut.addProperty("harmful", true);
                 // bad for a card it's aimed at (destroy, damage, a curse): aimed at your own, the client asks first
                 if (hurtsCard(sa)) promptOut.addProperty("hurtsCard", true);
@@ -872,6 +876,7 @@ public class SocketGuiGame extends AbstractGuiGame {
             o.addProperty("ability", sa.getId());
             if (sa.getHostCard() != null) { o.addProperty("card", sa.getHostCard().getId()); }
             if (label == null) { label = spellLabel(sa); }
+            label = withCounted(label, sa);
         } else if (item instanceof PlayerView p) {
             o.addProperty("player", p.getId());
             if (label == null) { label = p.getName(); }
@@ -1049,7 +1054,19 @@ public class SocketGuiGame extends AbstractGuiGame {
 
     /** Modes of a spell or ability, chosen together. Indices into texts, with repeats when allowed. */
     List<Integer> modes(final CardView host, final String message, final List<String> texts, final int min, final int max, final boolean repeat) {
+        return modes(host, message, texts, min, max, repeat, null, 0);
+    }
+
+    /** costs: what each mode spends of `budget` (pawprints), or null when every mode counts one towards `max` */
+    List<Integer> modes(final CardView host, final String message, final List<String> texts, final int min, final int max, final boolean repeat,
+            final int[] costs, final int budget) {
         final JsonObject req = new JsonObject();
+        if (costs != null) {
+            final JsonArray c = new JsonArray();
+            for (final int k : costs) { c.add(k); }
+            req.add("costs", c);
+            req.addProperty("budget", budget);
+        }
         req.addProperty("message", message);
         req.addProperty("card", host == null ? null : host.getId());
         if (host != null) { req.add("cardData", Serializer.card(host, true)); }
@@ -1132,6 +1149,23 @@ public class SocketGuiGame extends AbstractGuiGame {
 
     /** the running game, for looking up what a view stands for */
     static volatile forge.game.Game liveGame;
+
+    /** An ability's label with what it counts from the game in brackets ("…life you gained this turn (5)…"; Amounts). */
+    private static String withCounted(final String label, final SpellAbilityView view) {
+        try {
+            final forge.game.Game game = liveGame;
+            final CardView host = view.getHostCard();
+            if (label == null || game == null || host == null) return label;
+            final Card card = game.findById(host.getId());
+            if (card == null) return label;
+            for (final forge.game.spellability.SpellAbility sa : card.getAllSpellAbilities()) {
+                if (sa.getId() == view.getId()) return Amounts.annotate(label, sa);
+            }
+        } catch (final RuntimeException e) {
+            // the plain label will do
+        }
+        return label;
+    }
 
     /**
      * A spell offered more than one way (alternative costs, flash costs, kicker…) is labelled by how you'd

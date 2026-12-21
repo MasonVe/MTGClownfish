@@ -751,10 +751,39 @@ public final class Serializer {
         return o;
     }
 
+    /**
+     * A Stack item's text, with what it counts from the game kept up to date: Forge words it once, as it goes on the
+     * Stack, so Sorin, Ravenous Neonate's "deals 4 damage" stayed 4 after more life was gained in response. When the
+     * item counts something, its words are read again now; and an amount the words only describe ("equal to the
+     * amount of life you gained this turn") gets its number in brackets (Amounts).
+     */
+    private static String withAmounts(final StackItemView si) {
+        final String text = si.getText();
+        try {
+            final forge.game.Game game = SocketGuiGame.liveGame;
+            if (text == null || game == null) return text;
+            forge.game.spellability.SpellAbility top = null;
+            for (final forge.game.spellability.SpellAbilityStackInstance inst : game.getStack()) {
+                if (inst.getId() == si.getId()) { top = inst.getSpellAbility(); break; }
+            }
+            if (top == null) return text;
+            final java.util.List<Integer> values = Amounts.counted(top);
+            if (values.isEmpty()) return text;
+            // as SpellAbilityStackInstance words it
+            String now = top.getStackDescription();
+            now = now == null || now.isBlank() ? text
+                    : now.replaceAll("\\\\r\\\\n", "").replaceAll("\\.\u2022", ";").replaceAll("\u2022", "");
+            return Amounts.annotate(now, values);
+        } catch (final RuntimeException e) {
+            // (read off the game thread: if the game moved under it, the text as Forge has it will do)
+            return text;
+        }
+    }
+
     private static JsonObject stackItem(final StackItemView si) {
         final JsonObject o = new JsonObject();
         o.addProperty("id", si.getId());
-        o.addProperty("text", si.getText());
+        o.addProperty("text", withAmounts(si));
         o.addProperty("source", si.getSourceCard() == null ? null : si.getSourceCard().getId());
         o.addProperty("controller", si.getActivatingPlayer() == null ? null : si.getActivatingPlayer().getId());
         o.addProperty("ability", si.isAbility());
