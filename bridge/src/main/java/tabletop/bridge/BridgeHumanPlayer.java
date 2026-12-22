@@ -1607,14 +1607,24 @@ final class BridgeHumanPlayer extends LobbyPlayerHuman {
                 final boolean spell = sa.isSpell();
                 final forge.game.staticability.StaticAbilityMode mode = spell
                         ? forge.game.staticability.StaticAbilityMode.CantBeCast : forge.game.staticability.StaticAbilityMode.CantBeActivated;
-                if (spell) host.setCastSA(sa);
+                // Forge asks once the spell is on the stack, knowing where it was cast from; here it's still where it
+                // was, so ask about a copy that says so. Without that, "can't cast spells from anywhere other than
+                // their hands" (Avatar's Wrath, Drannith Magistrate) stopped every spell, those in hand too
+                forge.game.card.Card asked = host;
+                if (spell) {
+                    asked = forge.game.card.CardCopyService.getLKICopy(host);
+                    asked.setLKICMC(-1);
+                    asked.setLastKnownZone(game.getStackZone());
+                    asked.setCastFrom(host.getZone());
+                    asked.setCastSA(sa);
+                }
                 final CardCollection sources = new CardCollection(game.getCardsIn(forge.game.zone.ZoneType.STATIC_ABILITIES_SOURCE_ZONES));
                 if (spell) sources.add(host);
                 for (final forge.game.card.Card ca : sources) {
                     for (final forge.game.staticability.StaticAbility st : ca.getStaticAbilities()) {
                         if (!st.checkConditions(mode)) continue;
                         final boolean stops = spell
-                                ? forge.game.staticability.StaticAbilityCantBeCast.applyCantBeCastAbility(st, sa, host, me)
+                                ? forge.game.staticability.StaticAbilityCantBeCast.applyCantBeCastAbility(st, sa, asked, me)
                                 : forge.game.staticability.StaticAbilityCantBeCast.applyCantBeActivatedAbility(st, sa, host, me);
                         if (!stops) continue;
                         // an effect (Silence) speaks for the card that made it

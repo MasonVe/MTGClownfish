@@ -928,6 +928,44 @@ export default function cases(h) {
     expect(told(/Shock/) && told(/Rule of Law/) && told(/one spell each turn/), 'told why: ' + said);
   });
 
+  test("can't cast: Drannith Magistrate lets spells be cast from hand, and stops flashback from the graveyard", async () => {
+    // our check ran before the spell was on the stack, so nothing counted as cast from hand and it all stopped
+    await setup({ human: L(6), hand: 'Lightning Bolt', grave: 'Firebolt', ai: 'Drannith Magistrate' });
+    await click(find('Firebolt', { zone: 'Graveyard', mine: true }).id);
+    await settle(500);
+    eq(grave().filter((c) => c.name === 'Firebolt').length, 1, 'Firebolt still in the graveyard');
+    eq(S().stack.length, 0, 'nothing on the stack');
+    const said = notices().map((n) => n.kind + ':' + n.text).join(' | ');
+    expect(told(/Firebolt/) && told(/Drannith Magistrate/), 'told why: ' + said);
+    await cast('Lightning Bolt', { targets: [AI()] });
+    eq(lifeAI(), 17, 'AI life after the Bolt from hand');
+  });
+  test("can't cast: after an opponent's Avatar's Wrath, spells in hand can still be cast", async () => {
+    await setup({ human: L(6), hand: 'Lightning Bolt', grave: 'Firebolt', extra: ["aiputonstack=Avatar's Wrath"] });
+    await resolve();
+    expect(zoneOf(aiP(), 'Exile').some((c) => c.name === "Avatar's Wrath"), "Avatar's Wrath resolved and exiled itself");
+    await click(find('Firebolt', { zone: 'Graveyard', mine: true }).id);
+    await settle(500);
+    expect(told(/Firebolt/) && told(/Avatar's Wrath/), 'the graveyard is still off limits: ' + notices().map((n) => n.text).join(' | '));
+    await cast('Lightning Bolt', { targets: [AI()] });
+    eq(lifeAI(), 17, 'AI life after the Bolt from hand');
+  });
+
+  test("can't cast: the AI still casts from its hand under your Drannith Magistrate, and not from its graveyard", async () => {
+    // its look-ahead asked before the spell was on the stack, and it sat out every turn
+    await setup({ active: 'ai', phase: 'UPKEEP', human: 'Drannith Magistrate', ai: L(6, 'Forest'), aihand: 'Trained Armodon;Grizzly Bears', aigrave: 'Roar of the Wurm' });
+    await passUntil(() => S().activePlayer === meP().id, 60);
+    expect(field(aiP()).some((c) => /Armodon|Bears/.test(c.name)), 'the AI cast a creature from its hand');
+    eq(zoneOf(aiP(), 'Graveyard').filter((c) => c.name === 'Roar of the Wurm').length, 1, 'Roar of the Wurm not flashed back');
+  });
+  test("can't cast: a card in hand can still be suspended under Drannith Magistrate", async () => {
+    choose(/cast|which|suspend/i, /suspend/i);
+    await setup({ human: L(3), hand: 'Rift Bolt', ai: 'Drannith Magistrate' });
+    await play(find('Rift Bolt').id);
+    await settle(500);
+    expect(exile().some((c) => c.name === 'Rift Bolt'), 'Rift Bolt suspended');
+  });
+
   // ======================================================================= passing
   test('Pass Turn: holds through the whole opponent turn, its attack and its spells included', async () => {
     // the Crypt (setup's stopper) and a Bolt with a Mountain: always something you could do, so only the yield passes

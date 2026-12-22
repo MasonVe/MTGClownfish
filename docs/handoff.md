@@ -141,7 +141,7 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
 | Build Forge + bridge (also applies `engine/patches/*.patch`) | `scripts/build-engine.sh` |
 | Dev: bridge + Vite client in the browser | `scripts/play.sh` (bridge on ws 7777, client on 5173) |
 | Headless full game | `node scripts/smoke-test.mjs commander 4` (needs a running bridge on 7777) |
-| Keyword suite (142 cases, ~15 min: run it in the background) | `node scripts/keyword-test.mjs 7791 [name regex]` (a `-Dbridge.dev=true` bridge on its own port) |
+| Keyword suite (149 cases, ~15 min: run it in the background) | `node scripts/keyword-test.mjs 7791 [name regex]` (a `-Dbridge.dev=true` bridge on its own port) |
 | Desktop packages (zips into `dist/`) | `scripts/package.sh` for all three; `scripts/package.sh mac-apple-silicon` (or `mac-intel`, `windows`) for some. Must run on an Apple Silicon Mac |
 | Client type check / build | `cd client && npx tsc --noEmit && npx vite build` |
 
@@ -184,6 +184,10 @@ docs/      this file, arena-reference.md (camera/layout measurements from Arena)
     for a good trade follows the format's starting life (it was 75 points in Commander, now 35); the look-ahead can't
     use a counterspell `RemovalJudge.counterNow` says to keep. The judge always answers now: left to Forge, anything of
     mana value 3 or more is countered. Test boards with the AI in seats 2 and 3, not only the first: seat 1 hid the bug.
+  - `0014-cast-from-zone-known-before-the-stack.patch` (2026-12-21): "can't cast spells from anywhere other than their
+    hands" (Avatar's Wrath, Drannith Magistrate) asks where a spell was cast from, which Forge only records once it's on
+    the stack. Asked earlier (the AI's look-ahead, suspend), it now takes the zone the card is in. Before, the AI above
+    Easy cast nothing from hand. The bridge's own check (`whyNot`) does the same on a copy of the card.
   - `0010-ai-opponent-threat-and-expert-profile.patch`, `0011-mana-pool-says-what-it-pays-for.patch`: see their
     headers.
   - `0012-commander-brackets-december-2026.patch`: Forge's bracket calculator and Game Changers list brought to the
