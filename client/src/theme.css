@@ -3068,3 +3068,16 @@ textarea {
 img.sym[alt='{P}'] {
   filter: invert(1) sepia(0.35) brightness(1.05);
 }
+
+/* a phone held sideways: a smaller crest, so the online bar and the links clear the bottom of the screen */
+@media (orientation: landscape) {
+  .phone .overlay.menu {
+    justify-content: flex-start;
+    gap: 8px;
+    padding-top: 26px;
+  }
+
+  .phone .overlay.menu .menu-logo img {
+    max-height: 24vh;
+  }
+}

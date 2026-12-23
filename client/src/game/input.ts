@@ -5,6 +5,11 @@ import type { Table } from './table';
 /** How far up (share of the window height) a hand card must be dragged to play it; below that, a drag reorders the hand. */
 const PLAY_DRAG = 0.12;
 
+/** Touch: a finger that moves less than this (CSS pixels) is a tap or a hold, not a drag. */
+const TOUCH_SLOP = 12;
+/** Touch: how long (ms) a still finger rests on a card before it's shown large. */
+const TOUCH_HOLD = 350;
+
 /** What an attacker or blocker is being dragged onto. */
 export type AimTarget = { player: number } | { card: number };
 
@@ -27,6 +32,8 @@ export interface InputHandlers {
   /** a selection box was drawn (screen pixels); additive: Shift was held */
   boxSelect?(rect: { left: number; top: number; right: number; bottom: number }, additive: boolean): void;
   hover(id: number | null): void;
+  /** touch: a finger held on a card reads it (null: let go) */
+  inspect?(id: number | null): void;
 }
 
 /**
@@ -43,6 +50,12 @@ export class Input {
   /** a selection box being drawn on empty table; pid is whose side the press landed on (for a plain click) */
   private box: { startX: number; startY: number; x: number; y: number; moved: boolean; pid: number | null; el: HTMLDivElement | null } | null = null;
 
+  /**
+   * A finger that's down and hasn't become anything yet. A mouse hovers to read a card and presses to use it; a
+   * finger can only press, so the press waits: lifted at once it's a click, moved it's a drag, held it reads the card.
+   */
+  private touch: { down: PointerEvent; card: number | null; timer: number; reading: boolean } | null = null;
+
   constructor(
     private readonly stage: Stage,
     private readonly table: Table,
@@ -50,11 +63,84 @@ export class Input {
   ) {
     this.ray.layers.enableAll(); // hand cards live on the overlay layer
     const canvas = stage.renderer.domElement;
-    canvas.addEventListener('pointermove', (e) => this.onMove(e));
-    canvas.addEventListener('pointerdown', (e) => this.onDown(e));
-    window.addEventListener('pointerup', (e) => this.onUp(e));
+    canvas.addEventListener('pointermove', (e) => (e.pointerType === 'touch' ? this.touchMove(e) : this.onMove(e)));
+    canvas.addEventListener('pointerdown', (e) => (e.pointerType === 'touch' ? this.touchDown(e) : this.onDown(e)));
+    window.addEventListener('pointerup', (e) => (e.pointerType === 'touch' ? this.touchUp(e) : this.onUp(e)));
+    window.addEventListener('pointercancel', () => this.cancel());
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerleave', () => this.setHover(null));
+  }
+
+  private touchDown(e: PointerEvent): void {
+    // a second finger does nothing: only the first one plays
+    if (!e.isPrimary) return;
+    this.dropTouch();
+    const card = this.pick(e);
+    const timer = window.setTimeout(() => {
+      if (!this.touch || this.touch.card == null) return;
+      this.touch.reading = true;
+      this.handlers.inspect?.(this.touch.card);
+    }, TOUCH_HOLD);
+    this.touch = { down: e, card, timer, reading: false };
+  }
+
+  private touchMove(e: PointerEvent): void {
+    if (!e.isPrimary) return;
+    const t = this.touch;
+    // already a drag
+    if (!t) {
+      if (this.drag || this.aim || this.box) this.onMove(e);
+      return;
+    }
+    if (t.reading) {
+      // slide a held finger along the hand or the table to read the next card
+      const id = this.pick(e);
+      if (id != null && id !== t.card) {
+        t.card = id;
+        this.handlers.inspect?.(id);
+      }
+      return;
+    }
+    if (Math.hypot(e.clientX - t.down.clientX, e.clientY - t.down.clientY) <= TOUCH_SLOP) return;
+    // it's a drag. A mouse press acts at once on a table card, so only start what can be dragged
+    this.dropTouch();
+    const id = t.card;
+    const draggable = id == null ? this.handlers.canBoxSelect?.() : id >= 0 && (this.table.isLocalHand(id) || this.handlers.aimKind?.(id));
+    if (!draggable) return;
+    this.onDown(t.down);
+    this.onMove(e);
+  }
+
+  private touchUp(e: PointerEvent): void {
+    if (!e.isPrimary) return;
+    const t = this.touch;
+    this.dropTouch();
+    // letting go after reading a card never plays it
+    if (t?.reading) return;
+    if (t) this.onDown(t.down);
+    this.onUp(e);
+    this.setHover(null);
+  }
+
+  /** Forget the waiting finger, and put away the card it was reading. */
+  private dropTouch(): void {
+    const t = this.touch;
+    if (!t) return;
+    window.clearTimeout(t.timer);
+    this.touch = null;
+    if (t.reading) this.handlers.inspect?.(null);
+  }
+
+  /** The system took the pointer (a call, a notification, the back gesture): undo whatever was under way, play nothing. */
+  private cancel(): void {
+    this.dropTouch();
+    this.box?.el?.remove();
+    this.box = null;
+    if (this.aim) this.handlers.aimMove?.(this.aim.kind, this.aim.id, null, null);
+    this.aim = null;
+    if (this.drag) this.table.endDrag(this.drag.id, false);
+    this.drag = null;
+    this.setHover(null);
   }
 
   private pick(e: PointerEvent): number | null {

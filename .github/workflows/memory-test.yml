@@ -1,0 +1,32 @@
+# Can the rules engine live in a phone's memory? Builds the engine, then has bots play whole games against each other
+# with the memory capped, smallest cap first. Run it from the Actions tab, or by pushing to android-app.
+name: Phone memory test
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-app]
+    paths: ['.github/workflows/memory-test.yml', 'scripts/memory-test.mjs', 'bridge/**', 'engine/**']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Build the engine
+        run: |
+          # the build script is written for macOS, whose sed takes an extra '' after -i
+          sed "s/sed -i ''/sed -i/g" scripts/build-engine.sh > scripts/build-engine-linux.sh
+          bash scripts/build-engine-linux.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: forge-bridge, path: bridge/target/forge-bridge-0.1.0.jar }
+      - name: Bots play with the memory capped
+        run: node scripts/memory-test.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: memory-logs, path: memory-logs }

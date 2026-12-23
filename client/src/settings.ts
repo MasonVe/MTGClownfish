@@ -1,6 +1,8 @@
 // Performance settings, kept on this device. The renderer reads them every frame or subscribes to changes,
 // so a choice in the Settings dialog takes effect at once.
 
+import { isPhone } from './phone';
+
 /** auto: 60 fps while anything moves, 30 when the table is still; max: every display refresh (120 Hz on ProMotion) */
 export type FrameRate = 'auto' | '30' | '60' | 'max';
 /** spell and combat effects, sparks and the floor's rising embers */
@@ -87,8 +89,11 @@ const CHOICES: { [K in keyof Settings]: readonly Settings[K][] } = {
   cardFinishOn: ['card', 'frame'],
 };
 
+/** what a phone starts with (its owner can turn any of it back up): less for the GPU to draw, so less heat and battery */
+const PHONE_DEFAULTS: Partial<Settings> = { particles: 'reduced', floorDetail: 'low', resolution: 'standard' };
+
 function load(): Settings {
-  const s: Settings = { ...DEFAULT_SETTINGS };
+  const s: Settings = { ...DEFAULT_SETTINGS, ...(isPhone ? PHONE_DEFAULTS : {}) };
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}') as Partial<Record<keyof Settings, unknown>>;
     // the Meadow became the Selesnya enclave: whoever chose it gets the forest that replaced it

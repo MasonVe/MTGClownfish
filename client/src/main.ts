@@ -1,3 +1,4 @@
+import './phone';
 import { holdForWarmUp, startWarmUp, warmUpStatus } from './cards/warmup';
 import { BLING_OWNER } from './rebuilt/common.js';
 import { setSnapshotRenderer } from './rebuilt/snapshot';
@@ -1157,6 +1158,13 @@ const input = new Input(stage, table, {
     }
     const card = id != null ? table.cards.get(id)?.state ?? null : null;
     hud.showZoom(inHand || inCommand ? null : card, 'left', card ? stackNotes(card) : []);
+  },
+  // a finger can't hover, so a held one reads the card large: your hand's cards too, which a mouse grows in place
+  inspect: (id) => {
+    const ability = id != null ? table.abilityAt(id) : null;
+    if (ability) return hud.showZoom(ability.card, 'left', [`${ability.kind}: ${ability.text}`]);
+    const card = id != null ? table.cards.get(id)?.state ?? null : null;
+    hud.showZoom(card, 'left', card ? stackNotes(card) : []);
   },
 });
 
