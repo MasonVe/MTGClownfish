@@ -7,7 +7,7 @@
         android:allowBackup="false"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Clownfish"
+        android:label="PocketDeck"
         android:largeHeap="true"
         android:networkSecurityConfig="@xml/network"
         android:theme="@style/Game">

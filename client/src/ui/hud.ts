@@ -506,7 +506,7 @@ export class Hud {
     logo.src = '/logo-large.webp';
     logo.srcset = '/logo-360.webp 360w, /logo-large.webp 960w';
     logo.sizes = 'min(560px, 72vw)';
-    logo.alt = 'MTGClownfish';
+    logo.alt = 'PocketDeck';
     title.append(logo);
     ov.append(title, h('p', 'sub tagline', 'Test your deck against Forge-driven competition'));
     // the ways to play against the AI, each with a little plan of its table; online play beneath, apart
@@ -700,6 +700,7 @@ export class Hud {
       g.append(h('div', 'credits-head', head), h('div', 'credits-name', name), h('div', 'credits-note', note));
       list.append(g);
     };
+    group('The game', 'MTGClownfish', 'PocketDeck is an Android version of MTGClownfish, by misterbojinglez');
     group('Rules engine', 'Forge AI', 'The rules engine and AI that power the gameplay');
     group('Card images', 'Scryfall', 'The images that power the cards');
     group('Random decks', 'EDHREC', 'Its commander rankings and average decks');

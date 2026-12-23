@@ -1,6 +1,6 @@
 // Installs the app on the connected phone (or emulator) and uses it: starts a duel with its on-screen buttons, then has
 // bots play each other in it. Screenshots, the phone's log and a summary go to try/. Node 22+, adb on the PATH.
-// Usage: node scripts/android-try.mjs app-debug.apk      (exit code 1 if anything that matters failed)
+// Usage: node scripts/android-try.mjs PocketDeck.apk      (exit code 1 if anything that matters failed)
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -109,7 +109,8 @@ async function person(limitMs) {
   say(`A person's game: turn ${turn}, ${kinds.size} kinds of event, ${kinds.size - bare.length} with details (without: ${bare.join(', ') || 'none'})`, turn > 0 && kinds.size > 3 && bare.length < kinds.size / 2);
 }
 
-const pageOnly = process.argv[3] === 'page';
+const pageOnly = process.argv[3]?.startsWith('page');
+const mode = process.argv[3] === 'page-commander' ? 'Commander' : 'Duel';
 const cat = follow();
 try {
   // a phone held sideways, but few pixels: the emulator draws the 3D table without a graphics card
@@ -134,7 +135,7 @@ try {
   say(`Engine with the game's page: ${again ? `ready in ${again} s` : `not ready (app ${pid() ? 'still running' : 'gone'})`}`, !!again);
   await wait(8000);
   shot('1-menu');
-  say(`Pressed: ${JSON.stringify(await press('/^Duel/'))}`);
+  say(`Pressed: ${JSON.stringify(await press(`/^${mode}\\n/`))}`);
   await wait(6000);
   shot('2-setup');
   const go = await press('/^start game/i');
@@ -143,7 +144,7 @@ try {
   for (let i = 0; i < 80 && !dealt; i++) { await wait(3000); dealt = await page('document.body.classList.contains("in-game")'); }
   await wait(10000);
   shot('3-game');
-  say(`A duel started from the app's own buttons: ${dealt ? 'yes' : 'no'}`, dealt);
+  say(`A ${mode} game started from the app's own buttons: ${dealt ? 'yes' : 'no'}`, dealt);
   console.log(await text());
 } catch (e) {
   say(`The test itself stopped: ${e.message.slice(0, 600)}`, false);

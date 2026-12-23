@@ -354,7 +354,7 @@ export function joinScreen(root: HTMLElement, prefill: string, message: string |
   logo.src = '/logo-large.webp';
   logo.srcset = '/logo-360.webp 360w, /logo-large.webp 960w';
   logo.sizes = 'min(560px, 72vw)';
-  logo.alt = 'MTGClownfish';
+  logo.alt = 'PocketDeck';
   title.append(logo);
   ov.append(title, h('p', 'sub tagline', 'Join a friend’s game'));
   const form = h('div', 'join-form');

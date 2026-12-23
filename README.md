@@ -1,3 +1,8 @@
+# PocketDeck
+
+An Android version of [MTGClownfish](https://github.com/misterbojinglez/MTGClownfish) that plays Forge's AI offline, on the phone itself.
+The app is in `android/`; GitHub Actions builds it (Actions > Android app). What follows is the original project's own readme.
+
 # MTGClownfish
 
 An Arena-style 3D client for playing Commander with real people and/or Forge AI opponents: 1v1 or 4-player
