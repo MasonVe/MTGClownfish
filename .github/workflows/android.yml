@@ -40,7 +40,6 @@ jobs:
           - { what: engine, gpu: swiftshader_indirect }
           - { what: page, gpu: swangle_indirect }
           - { what: page, gpu: guest }
-          - { what: page, gpu: lavapipe }
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:

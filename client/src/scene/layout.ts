@@ -177,6 +177,23 @@ export const HAND = {
   screenHalfH: Math.tan(THREE.MathUtils.degToRad(17)) * 26,
 };
 
+/** The angle a full hand spans here: HAND.fitAngle, or less where the prompt's buttons leave it less room. */
+let handFit = HAND.fitAngle;
+
+/**
+ * Keep the hand clear of the buttons at the lower right. room: how far right of the middle it may reach, as a share of
+ * half the window's width; the cards overlap more to fit. A near-square window (an open foldable) needs it: the hand
+ * takes the same share of the height, so more of the width. True when it changed.
+ */
+export function fitHand(room: number, fovDeg: number, aspect: number): boolean {
+  const reach = room * Math.tan(THREE.MathUtils.degToRad(fovDeg / 2)) * HAND.distance * aspect - (CARD_W * HAND.scale) / 2;
+  const angle = 2 * THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(reach / HAND.radius, 0, 1)));
+  const next = THREE.MathUtils.clamp(angle, 8, HAND.fitAngle);
+  const changed = Math.abs(next - handFit) > 0.01;
+  handFit = next;
+  return changed;
+}
+
 /** How far a hovered hand card rises: enough to show the whole card, no further. */
 const HOVER_LIFT = -HAND.screenHalfH + (CARD_H * HAND.hoverScale) / 2 + 0.3 - HAND.baseY;
 
@@ -689,7 +706,7 @@ export function exileStripAnchor(state: GameState, localId: number): THREE.Vecto
 
 /** Which of n fan slots lies nearest a hand card held at rig-space x (for reordering by drag). */
 export function nearestHandSlot(n: number, x: number): number {
-  const delta = n > 1 ? Math.min(HAND.maxDelta, HAND.fitAngle / (n - 1)) : 0;
+  const delta = n > 1 ? Math.min(HAND.maxDelta, handFit / (n - 1)) : 0;
   const start = (-delta * (n - 1)) / 2;
   let best = 0;
   for (let i = 1; i < n; i++) {
@@ -706,7 +723,7 @@ const PICKED_LIFT = 2.4;
 function layoutLocalHand(ids: number[], hovered: number | null, out: Map<number, Placement>, lifted?: Set<number>): void {
   const n = ids.length;
   if (n === 0) return;
-  const delta = n > 1 ? Math.min(HAND.maxDelta, HAND.fitAngle / (n - 1)) : 0;
+  const delta = n > 1 ? Math.min(HAND.maxDelta, handFit / (n - 1)) : 0;
   const start = (-delta * (n - 1)) / 2;
   const hi = hovered == null ? -1 : ids.indexOf(hovered);
   ids.forEach((id, i) => {

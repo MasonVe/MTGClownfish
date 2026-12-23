@@ -3070,14 +3070,14 @@ img.sym[alt='{P}'] {
 }
 
 /* a phone held sideways: a smaller crest, so the online bar and the links clear the bottom of the screen */
-@media (orientation: landscape) {
-  .phone .overlay.menu {
+@media (orientation: landscape) and (max-height: 640px) {
+  .handheld .overlay.menu {
     justify-content: flex-start;
     gap: 8px;
     padding-top: 26px;
   }
 
-  .phone .overlay.menu .menu-logo img {
+  .handheld .overlay.menu .menu-logo img {
     max-height: 24vh;
   }
 }

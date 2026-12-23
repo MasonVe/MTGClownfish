@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import { Bridge } from './net';
 import type { CardState, GameState, RequestMsg, ServerMsg, UpdateMsg } from './protocol';
-import { exileStripAnchor, HAND, hitCounterRow, hitCounters, stackKey } from './scene/layout';
+import { exileStripAnchor, fitHand, HAND, hitCounterRow, hitCounters, stackKey } from './scene/layout';
 import { CARD_H } from './scene/cardMesh';
 import { Stage } from './scene/stage';
 import { Table } from './game/table';
@@ -1168,6 +1168,9 @@ const input = new Input(stage, table, {
   },
 });
 
+/** the prompt's column of buttons at the lower right with its margin (style.css .prompt), and a gap, in pixels */
+const BUTTONS_W = 28 + 200 + 16;
+
 /**
  * How far up from the bottom of the window the top of your hand reaches, in pixels, plus a small gap: your
  * badge sits there. The hand lives in camera space (HAND), so this follows the camera's field of view,
@@ -1195,6 +1198,8 @@ stage.onTick(() => {
     if (w) screen.set(p.id, table.toScreen(new THREE.Vector3(w.x, w.y, w.z)));
   }
   hud.updatePlayers(table.shownState() ?? s, table.localId, screen, table.targetablePlayers(), table.currentDefender());
+  // the hand stops short of the prompt's buttons
+  if (fitHand(1 - (2 * BUTTONS_W) / window.innerWidth, stage.camera.fov, stage.camera.aspect)) table.relayout(0);
   hud.placeYou(table.localId, handTopFromBottom());
   table.followStackRoom();
   hud.setStackFanShown(table.stackFanShown());
