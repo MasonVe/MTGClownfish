@@ -33,7 +33,7 @@ jobs:
   try:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,7 +56,7 @@ jobs:
           disk-size: 8G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node scripts/android-try.mjs app-debug.apk
+          script: timeout 1700 node scripts/android-try.mjs app-debug.apk
       - name: Results
         if: always()
         run: cat try/summary.txt >> "$GITHUB_STEP_SUMMARY" || true

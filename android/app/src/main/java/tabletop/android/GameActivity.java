@@ -45,7 +45,10 @@ public class GameActivity extends Activity {
         Engine.start(getApplicationContext(), (why) -> runOnUiThread(() -> {
             if (!isFinishing()) new AlertDialog.Builder(this).setTitle("The game engine didn't start").setMessage(why).setPositiveButton("OK", null).show();
         }));
-        WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
+        final boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        // for scripts/android-try.mjs: the engine without the page
+        if (debug && getIntent().getBooleanExtra("engineOnly", false)) return;
+        WebView.setWebContentsDebuggingEnabled(debug);
         ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
             @Override public WebResourceResponse shouldInterceptRequest(final WebResourceRequest request) { return fromApk(request.getUrl()); }
         });
@@ -110,15 +113,15 @@ public class GameActivity extends Activity {
         bars.hide(WindowInsets.Type.systemBars());
     }
 
-    @Override protected void onPause() { super.onPause(); web.onPause(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); }
+    @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
 
     /** Back leaves the app as Home does, so a stray swipe never ends a game. */
     @Override public void onBackPressed() { moveTaskToBack(true); }
 
     @Override
     protected void onDestroy() {
-        web.destroy();
+        if (web != null) web.destroy();
         super.onDestroy();
     }
 }
