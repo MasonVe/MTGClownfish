@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'tabletop.android'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'tabletop.clownfish'
+        // Android 14: the first with everything the engine uses from Java 17 (StackWalker, record reflection, HexFormat)
+        minSdk 34
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
+        versionName "0.1.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+    }
+    // one key for every build, so a new APK installs over the old one and keeps its decks. It's in the repository and
+    // its password is no secret: fine for your own phone, never for a store
+    signingConfigs {
+        sideload {
+            storeFile file('../sideload.keystore')
+            storePassword 'clownfish'
+            keyAlias 'clownfish'
+            keyPassword 'clownfish'
+        }
+    }
+    buildTypes { debug { signingConfig signingConfigs.sideload } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    // already compressed
+    androidResources { noCompress 'zip', 'mp3', 'webp', 'glb' }
+    packaging { resources { excludes += ['META-INF/versions/**', 'META-INF/maven/**', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/DEPENDENCIES', 'META-INF/*.kotlin_module', 'META-INF/INDEX.LIST'] } }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+// scripts/android-payload.sh puts the engine here (and the card data and web page into src/main/assets)
+dependencies { implementation files('libs/engine.jar') }

@@ -1243,6 +1243,17 @@ public final class Serializer {
                     // a component we can't read just stays off the wire
                 }
             }
+        } else if (forge.gui.GuiBase.isAndroid()) {
+            // Android's build tools may turn records into plain classes: the same names, read from their fields
+            for (final java.lang.reflect.Field f : event.getClass().getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.isSynthetic()) continue;
+                try {
+                    f.setAccessible(true);
+                    o.add(f.getName(), value(f.get(event), 0));
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // as above
+                }
+            }
         }
         Deaths.annotate(o, event);
         Causes.annotate(o, event);

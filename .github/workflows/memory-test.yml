@@ -1,11 +1,8 @@
 # Can the rules engine live in a phone's memory? Builds the engine, then has bots play whole games against each other
-# with the memory capped, smallest cap first. Run it from the Actions tab, or by pushing to android-app.
+# with the memory capped, smallest cap first. Run it from the Actions tab.
 name: Phone memory test
 on:
   workflow_dispatch:
-  push:
-    branches: [android-app]
-    paths: ['.github/workflows/memory-test.yml', 'scripts/memory-test.mjs', 'bridge/**', 'engine/**']
 permissions:
   contents: read
 jobs:
