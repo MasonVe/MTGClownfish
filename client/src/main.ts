@@ -627,9 +627,12 @@ function showGameOver(): void {
   });
 }
 
+/** shown when a game is asked for before the engine has loaded (it starts by itself once it has) */
+const ENGINE_LOADING = 'Loading the card database. Your game starts by itself when it’s ready…';
+
 function startGame(setup: GameSetup): void {
   lastSetup = setup;
-  hud.loading('Starting game…');
+  hud.loading(bridge.connected ? 'Starting game…' : ENGINE_LOADING);
   // the API key goes along only when an opponent has a gameplan (one the setup screen didn't get to translate)
   const planned = setup.decks.some((d, i) => i > 0 && d?.gameplan);
   bridge.start(setup.format, setup.players, undefined, setup.decks, setup.names, planned || setup.talk ? claudeKey() || undefined : undefined, !!setup.talk, setup.skill);
@@ -739,7 +742,10 @@ bridge.onMessage((msg) => {
 });
 bridge.onStatus((connected) => {
   hud.setConnection(connected);
-  if (connected) sendOptions();
+  if (!connected) return;
+  sendOptions();
+  const line = document.querySelector('.overlay.loading p');
+  if (line?.textContent === ENGINE_LOADING) line.textContent = 'Starting game…';
 });
 
 /**

@@ -129,7 +129,8 @@ try {
     process.exit(failed ? 1 : 0);
   }
   // as a player sees it
-  const again = await launch(4 * 60_000);
+  // (minutes: an emulator drawing 3D without a graphics card has little left for loading the engine)
+  const again = await launch(9 * 60_000);
   say(`Engine with the game's page: ${again ? `ready in ${again} s` : `not ready (app ${pid() ? 'still running' : 'gone'})`}`, !!again);
   await wait(8000);
   shot('1-menu');
@@ -139,7 +140,7 @@ try {
   const go = await press('/^start game/i');
   say(`Pressed: ${JSON.stringify(go)}`, !!go);
   let dealt = false;
-  for (let i = 0; i < 40 && !dealt; i++) { await wait(3000); dealt = await page('document.body.classList.contains("in-game")'); }
+  for (let i = 0; i < 80 && !dealt; i++) { await wait(3000); dealt = await page('document.body.classList.contains("in-game")'); }
   await wait(10000);
   shot('3-game');
   say(`A duel started from the app's own buttons: ${dealt ? 'yes' : 'no'}`, dealt);

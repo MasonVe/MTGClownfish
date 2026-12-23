@@ -54,6 +54,8 @@ export class Bridge {
   /** a game through the relay that's gone for good: stop reconnecting */
   private stopped = false;
   private retries = 0;
+  /** what was asked for while the engine was still loading (minutes, on a phone): sent once it answers */
+  private queued: { msg: { type: string; [field: string]: unknown }; sent?: () => void }[] = [];
 
   constructor(private url = 'ws://127.0.0.1:7777') {}
 
@@ -62,6 +64,7 @@ export class Bridge {
     this.url = url;
     this.stopped = false;
     this.retries = 0;
+    this.queued = [];
     const old = this.ws;
     this.ws = null;
     if (old) {
@@ -85,6 +88,7 @@ export class Bridge {
       // who this is: a returning token gets its seat (and its game) back
       ws.send(JSON.stringify({ type: 'hello', token: playerToken(), name: playerName() }));
       this.setConnected(true);
+      for (const q of this.queued.splice(0)) this.ask(q.msg, q.sent);
     };
     ws.onclose = (ev) => {
       if (this.ws !== ws) return;
@@ -139,6 +143,25 @@ export class Bridge {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(obj));
   }
 
+  /**
+   * Send something that mustn't be lost: now, or as soon as the engine is there. sent: called when it goes, for a time
+   * limit that shouldn't count the wait.
+   */
+  private ask(msg: { type: string; [field: string]: unknown }, sent?: () => void): void {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.send(msg);
+      sent?.();
+      return;
+    }
+    // one game at a time: only the last one asked for
+    if (msg.type === 'start') this.dropStart();
+    this.queued.push({ msg, sent });
+  }
+
+  private dropStart(): void {
+    this.queued = this.queued.filter((q) => q.msg.type !== 'start');
+  }
+
   // ---- online lobby ----
 
   /** Open an online lobby (this computer hosts; the relay gives it a code). */
@@ -170,6 +193,7 @@ export class Bridge {
   /** names: what to call each seat (index 0 is you; opponents can be named) */
   /** Stop the current game (leaving for the main menu). */
   endGame(): void {
+    this.dropStart();
     this.send({ type: 'endGame' });
   }
 
@@ -186,7 +210,7 @@ export class Bridge {
   /** apiKey: the player's Claude API key, for opponents' gameplans not yet turned into AI settings */
   /** skill: how savvy the AI opponents are (the bridge's default when left out) */
   start(format: 'constructed' | 'commander', players: number, deck?: string, decks?: (SeatDeckSpec | null)[], names?: string[], apiKey?: string, talk = false, skill?: string): void {
-    this.send({ type: 'start', format, players, ...(deck ? { deck } : {}), ...(decks ? { decks } : {}), ...(names ? { names } : {}), ...(apiKey ? { apiKey } : {}), ...(talk ? { talk } : {}), ...(skill ? { skill } : {}) });
+    this.ask({ type: 'start', format, players, ...(deck ? { deck } : {}), ...(decks ? { decks } : {}), ...(names ? { names } : {}), ...(apiKey ? { apiKey } : {}), ...(talk ? { talk } : {}), ...(skill ? { skill } : {}) });
   }
 
   /** Always pass (or stop passing) when an ability with this key is on the Stack. */
@@ -244,13 +268,12 @@ export class Bridge {
       const waiting = this.preconWaiters.get(format);
       if (waiting) return waiting.push(resolve);
       this.preconWaiters.set(format, [resolve]);
-      this.send({ type: 'listPrecons', format });
-      setTimeout(() => {
+      this.ask({ type: 'listPrecons', format }, () => setTimeout(() => {
         const w = this.preconWaiters.get(format);
         if (!w) return;
         this.preconWaiters.delete(format);
         w.forEach((f) => f([]));
-      }, 30000);
+      }, 30000));
     });
   }
 
@@ -259,12 +282,11 @@ export class Bridge {
     const id = ++this.deckSeq;
     return new Promise((resolve) => {
       this.deckWaiters.set(id, resolve);
-      this.send({ type: 'validateDeck', id, list, format, ...(commanders?.length ? { commanders } : {}) });
-      setTimeout(() => {
+      this.ask({ type: 'validateDeck', id, list, format, ...(commanders?.length ? { commanders } : {}) }, () => setTimeout(() => {
         if (!this.deckWaiters.has(id)) return;
         this.deckWaiters.delete(id);
         resolve({ type: 'deckInfo', id, ok: false, needsCommander: false, unknown: [], warnings: [], candidates: [], problem: 'The rules engine did not answer' });
-      }, 20000);
+      }, 20000));
     });
   }
 
