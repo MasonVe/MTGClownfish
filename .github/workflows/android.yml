@@ -32,6 +32,15 @@ jobs:
         with: { name: Clownfish-android, path: android/app/build/outputs/apk/debug/app-debug.apk, compression-level: 0 }
   try:
     needs: build
+    # the page needs 3D graphics, which a machine without a graphics card imitates; some ways crash the emulator
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { what: engine, gpu: swiftshader_indirect }
+          - { what: page, gpu: swangle_indirect }
+          - { what: page, gpu: guest }
+          - { what: page, gpu: lavapipe }
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -55,11 +64,11 @@ jobs:
           heap-size: 512M
           disk-size: 8G
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: timeout 1700 node scripts/android-try.mjs app-debug.apk
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none
+          script: timeout 1700 node scripts/android-try.mjs app-debug.apk ${{ matrix.what }}
       - name: Results
         if: always()
         run: cat try/summary.txt >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: android-try, path: try }
+        with: { name: 'android-try-${{ matrix.what }}-${{ matrix.gpu }}', path: try }

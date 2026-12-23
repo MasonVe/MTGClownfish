@@ -22,7 +22,7 @@ let logged = '';
 let printed = 0;
 function follow() {
   const cat = spawn('adb', ['logcat', '-v', 'time'], { stdio: ['ignore', 'pipe', 'ignore'] });
-  const matters = /Clownfish|AndroidRuntime|System\.(out|err)|OutOfMemory|lowmemorykiller|tabletop|chromium.*(ERROR|CONSOLE)|libc.*Fatal|Watchdog|ANR in/;
+  const matters = / (I|W|E)\/(Clownfish|AndroidRuntime|System\.(out|err)|lowmemorykiller|libc|DEBUG|chromium|cr_)|OutOfMemory|ANR in|(died|Killing).*tabletop|Force finishing/;
   createInterface({ input: cat.stdout }).on('line', (line) => {
     appendFileSync('try/logcat.txt', `${line}\n`);
     if (!matters.test(line)) return;
@@ -72,13 +72,10 @@ async function bots(name, format, players, limitMs) {
   adb('forward', 'tcp:7791', 'tcp:7777');
   const ws = new WebSocket('ws://127.0.0.1:7791');
   await new Promise((r, x) => { ws.onopen = r; ws.onerror = x; });
-  let turn = 0; let over = false; let events = 0; let most = 0; const seen = new Set();
+  let turn = 0; let over = false; let most = 0;
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === 'update') {
-      turn = Math.max(turn, m.state.turn ?? 0);
-      for (const ev of m.events) { events++; for (const k of Object.keys(ev)) seen.add(k); }
-    }
+    if (m.type === 'update') turn = Math.max(turn, m.state.turn ?? 0);
     if (m.type === 'notice' && m.kind === 'gameFinished') over = true;
   };
   ws.send(JSON.stringify({ type: 'start', format, players, allAi: true, skill: 'medium' }));
@@ -86,23 +83,52 @@ async function bots(name, format, players, limitMs) {
   while (!over && pid() && Date.now() - t0 < limitMs) { await wait(5000); if (pid()) most = Math.max(most, heap()); }
   const alive = !!pid();
   ws.close();
-  say(`${name}: ${!alive ? 'the app died' : over ? 'finished' : 'still going at the time limit'}, turn ${turn}, ${Math.round((Date.now() - t0) / 1000)} s, up to ${most} MB of Java memory, ${events} events (${seen.size} kinds of detail)`, alive && turn > 1 && seen.size > 3);
+  say(`${name}: ${!alive ? 'the app died' : over ? 'finished' : 'still going at the time limit'}, turn ${turn}, ${Math.round((Date.now() - t0) / 1000)} s, up to ${most} MB of Java memory`, alive && turn > 1);
 }
 
+/** A person's seat, played from here by pressing OK: what the page is sent, animations' details and all. */
+async function person(limitMs) {
+  adb('forward', 'tcp:7791', 'tcp:7777');
+  const ws = new WebSocket('ws://127.0.0.1:7791');
+  await new Promise((r, x) => { ws.onopen = r; ws.onerror = x; });
+  const send = (o) => ws.send(JSON.stringify(o));
+  const kinds = new Map(); let turn = 0; let last = '';
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'request') send({ type: 'response', id: m.id, value: m.kind === 'choose' ? m.options.slice(0, m.min ?? 0).map((_, i) => i) : m.kind === 'order' ? m.options.map((_, i) => i) : m.kind === 'confirm' ? 0 : null });
+    if (m.type !== 'update') return;
+    turn = Math.max(turn, m.state.turn ?? 0);
+    for (const ev of m.events) kinds.set(ev.event, Object.keys(ev).length - 1);
+    const key = `${m.seq}|${m.prompt.message}`;
+    if (m.prompt.ok?.enabled && key !== last) { last = key; setTimeout(() => send({ type: 'action', action: 'ok' }), 5); }
+  };
+  send({ type: 'start', format: 'constructed', players: 2, skill: 'easy' });
+  await wait(limitMs);
+  ws.close();
+  const bare = [...kinds].filter(([, n]) => n === 0).map(([k]) => k);
+  say(`A person's game: turn ${turn}, ${kinds.size} kinds of event, ${kinds.size - bare.length} with details (without: ${bare.join(', ') || 'none'})`, turn > 0 && kinds.size > 3 && bare.length < kinds.size / 2);
+}
+
+const pageOnly = process.argv[3] === 'page';
 const cat = follow();
 try {
   // a phone held sideways, but few pixels: the emulator draws the 3D table without a graphics card
   adb('shell', 'wm', 'size', '432x960');
   adb('shell', 'wm', 'density', '160');
   adb('install', '-r', process.argv[2]);
-  // the engine by itself first (debug builds can leave the page out)
-  const first = await launch(6 * 60_000, '--ez', 'engineOnly', 'true');
-  say(`Engine, first start: ${first ? `ready in ${first} s, ${heap()} MB of Java memory` : `not ready (app ${pid() ? 'still running' : 'gone'})`}`, !!first);
-  if (first) {
-    await bots('Bots, duel', 'constructed', 2, 4 * 60_000);
-    if (pid()) await bots('Bots, four-player Commander', 'commander', 4, 5 * 60_000);
+  if (!pageOnly) {
+    // the engine by itself (debug builds can leave the page out)
+    const first = await launch(6 * 60_000, '--ez', 'engineOnly', 'true');
+    say(`Engine, first start: ${first ? `ready in ${first} s, ${heap()} MB of Java memory` : `not ready (app ${pid() ? 'still running' : 'gone'})`}`, !!first);
+    if (first) {
+      await person(60_000);
+      await bots('Bots, duel', 'constructed', 2, 4 * 60_000);
+      if (pid()) await bots('Bots, four-player Commander', 'commander', 4, 5 * 60_000);
+    }
+    cat.kill();
+    process.exit(failed ? 1 : 0);
   }
-  // then as a player sees it
+  // as a player sees it
   const again = await launch(4 * 60_000);
   say(`Engine with the game's page: ${again ? `ready in ${again} s` : `not ready (app ${pid() ? 'still running' : 'gone'})`}`, !!again);
   await wait(8000);
