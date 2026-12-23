@@ -274,7 +274,8 @@ public final class Gameplan {
         key.append("\n").append(gameplan.trim());
         try {
             final byte[] hash = MessageDigest.getInstance("SHA-256").digest(key.toString().getBytes(StandardCharsets.UTF_8));
-            return Path.of(System.getProperty("user.home"), ".mtg-clownfish", "gameplans", HexFormat.of().formatHex(hash, 0, 16) + ".json");
+            // (File, not Path.of: Android doesn't have that one)
+            return new java.io.File(System.getProperty("user.home"), ".mtg-clownfish/gameplans/" + HexFormat.of().formatHex(hash, 0, 16) + ".json").toPath();
         } catch (final NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

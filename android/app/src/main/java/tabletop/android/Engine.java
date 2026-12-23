@@ -63,7 +63,7 @@ final class Engine {
     private static void unpack(final Context app, final File to) throws Exception {
         final long version = app.getPackageManager().getPackageInfo(app.getPackageName(), 0).lastUpdateTime;
         final File stamp = new File(to, ".version");
-        if (stamp.isFile() && Files.readString(stamp.toPath()).equals(String.valueOf(version))) return;
+        if (stamp.isFile() && new String(Files.readAllBytes(stamp.toPath())).equals(String.valueOf(version))) return;
         delete(to);
         final String root = to.getCanonicalPath() + File.separator;
         final byte[] buffer = new byte[1 << 16];
@@ -79,7 +79,7 @@ final class Engine {
             }
         }
         // written last, so an unpacking cut short starts over
-        Files.writeString(stamp.toPath(), String.valueOf(version));
+        Files.write(stamp.toPath(), String.valueOf(version).getBytes());
     }
 
     private static void delete(final File f) {
